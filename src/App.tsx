@@ -427,6 +427,34 @@ export default function App() {
   const searchRef = useRef<HTMLInputElement>(null);
   const toastId = useRef(0);
 
+  // Внутри iframe Apps Script высота окна (vh/dvh, fixed bottom-0) считается по iframe,
+  // а он выше видимой области: низ шторок уезжает за экран. Меряем, сколько видно на самом деле,
+  // и кладём «нижний отступ» в CSS-переменную --vis-bottom.
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:100%;pointer-events:none;opacity:0';
+    document.body.appendChild(probe);
+
+    const root = document.documentElement;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const e = entries[entries.length - 1];
+        if (!e || e.intersectionRect.height === 0) return;
+        const hidden = Math.round(window.innerHeight - e.intersectionRect.bottom);
+        root.style.setProperty('--vis-bottom', `${hidden > 24 ? hidden : 0}px`);
+      },
+      { threshold: Array.from({ length: 41 }, (_, i) => i / 40) },
+    );
+    io.observe(probe);
+    return () => {
+      io.disconnect();
+      probe.remove();
+      root.style.removeProperty('--vis-bottom');
+    };
+  }, []);
+
   // Первые ~секунду после загрузки строки появляются «лесенкой», потом — без задержки.
   const [intro, setIntro] = useState(true);
   const loaded = mods !== null;
@@ -700,7 +728,7 @@ export default function App() {
             <aside
               className={`${
                 selected
-                  ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[88dvh] flex-col animate-sheet rounded-t-2xl border-t lg:static lg:z-auto lg:max-h-[calc(100dvh-5rem)] lg:animate-none lg:rounded-xl lg:border'
+                  ? 'fixed inset-x-0 bottom-[var(--vis-bottom,0px)] z-40 flex max-h-[calc(88dvh-var(--vis-bottom,0px))] flex-col animate-sheet rounded-t-2xl border-t lg:static lg:z-auto lg:max-h-[calc(100dvh-5rem)] lg:animate-none lg:rounded-xl lg:border'
                   : 'hidden lg:flex lg:flex-col lg:rounded-xl lg:border'
               } overflow-hidden border-line bg-panel lg:sticky lg:top-6 lg:h-[calc(100dvh-5rem)] lg:min-h-[420px]`}
             >
