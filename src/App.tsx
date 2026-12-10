@@ -1,661 +1,685 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowUpCircle, ArrowDownCircle, ChevronRight, Search, Check,
-  UserPlus, UserMinus, Users, Shield, Send, MessageCircle, Hash,
-  Calendar, Clock, X, CheckCircle2, XCircle, Info, AlertTriangle,
+  ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronRight, Copy, Plus, RefreshCw,
+  Search, TriangleAlert, UserMinus, Users, X, WifiOff,
 } from 'lucide-react';
-import { gasApi } from './gas-api';
+import { gasApi, GasBridgeError } from './gas-api';
+import {
+  MAX_PROMOTE, RANKS, copyText, formatDate, parseDate, plural, rankOf, tenure, type Moderator,
+} from './lib';
+import {
+  Avatar, Button, FOCUS, Field, INPUT, Modal, Pips, RankTag, Toasts, type Toast,
+} from './ui';
 
-interface Moderator {
-  id: string;
-  nick_name: string;
-  timezone: string;
-  vk: string;
-  forum: string;
-  tg: string;
-  discord: string;
-  discord_id: string;
-  age: string;
-  position: number;
-  created_at: string;
-  updated_at: string;
-}
+type SortKey = 'rank' | 'name' | 'date';
 
-/* ── Position helpers ── */
-
-interface PositionInfo {
-  label: string;
-  color: string;
-  bg: string;
-  border: string;
-}
-
-const POSITIONS: Record<number, PositionInfo> = {
-  1: { label: 'Мл. Модератор', color: '#93c5fd', bg: 'rgba(59, 130, 246, 0.10)', border: 'rgba(96, 165, 250, 0.24)' },
-  2: { label: 'Модератор', color: '#67e8f9', bg: 'rgba(6, 182, 212, 0.10)', border: 'rgba(34, 211, 238, 0.22)' },
-  3: { label: 'Ст. Модератор', color: '#fcd34d', bg: 'rgba(245, 158, 11, 0.10)', border: 'rgba(251, 191, 36, 0.22)' },
-  4: { label: 'Куратор', color: '#fdba74', bg: 'rgba(249, 115, 22, 0.10)', border: 'rgba(251, 146, 60, 0.22)' },
-  5: { label: 'Зам. Гл. Модератора', color: '#fca5a5', bg: 'rgba(239, 68, 68, 0.10)', border: 'rgba(248, 113, 113, 0.22)' },
-  6: { label: 'Гл. Модератор', color: '#d8b4fe', bg: 'rgba(168, 85, 247, 0.10)', border: 'rgba(192, 132, 252, 0.22)' },
-};
-
-function getPositionInfo(position: number): PositionInfo {
-  return POSITIONS[position] || POSITIONS[1];
-}
-function getNextPosition(position: number): number {
-  return position < 6 ? position + 1 : 6;
-}
-function getPrevPosition(position: number): number {
-  return position > 1 ? position - 1 : 1;
-}
-
-/* ── Notice types ── */
-
-type NoticeType = 'success' | 'error' | 'info';
-interface NoticeData { type: NoticeType; title: string; message: string }
-
-type ViewName = 'main' | 'assign' | 'promote' | 'demote' | 'dismiss' | 'list';
-
-/* ── SpaceBackground ── */
-
-interface Star {
-  x: number;
-  y: number;
-  size: number;
-  alpha: number;
-  color: [number, number, number];
-}
-
-function pseudoRandom(value: number): number {
-  const x = Math.sin(value * 12.9898) * 43758.5453;
-  return x - Math.floor(x);
-}
-
-const STAR_COLORS: [number, number, number][] = [
-  [226, 232, 240], [186, 215, 245], [147, 197, 253], [203, 213, 225],
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: 'rank', label: 'По должности' },
+  { key: 'name', label: 'По нику' },
+  { key: 'date', label: 'Сначала новые' },
 ];
 
-function SpaceBackground() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+/* ───────────────────────── Назначение ───────────────────────── */
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    function drawSpace() {
-      if (!canvas || !ctx) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const width = window.innerWidth;
-      const height = window.innerHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
-
-      const glows = [
-        { x: width * 0.12, y: -height * 0.08, radius: Math.max(width, height) * 0.72, color: [37, 99, 235], alpha: 0.10 },
-        { x: width * 0.9, y: height * 0.88, radius: Math.max(width, height) * 0.62, color: [8, 145, 178], alpha: 0.065 },
-      ];
-
-      glows.forEach((glow) => {
-        const [r, g, b] = glow.color;
-        const gradient = ctx.createRadialGradient(glow.x, glow.y, 0, glow.x, glow.y, glow.radius);
-        gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${glow.alpha})`);
-        gradient.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, ${glow.alpha * 0.35})`);
-        gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-        ctx.fillStyle = gradient;
-        ctx.fillRect(glow.x - glow.radius, glow.y - glow.radius, glow.radius * 2, glow.radius * 2);
-      });
-
-      const starCount = width < 600 ? 42 : 88;
-      const stars: Star[] = Array.from({ length: starCount }, (_, i) => ({
-        x: pseudoRandom(i + 2) * width,
-        y: pseudoRandom(i + 94) * height,
-        size: 0.45 + pseudoRandom(i + 672) * 0.85,
-        alpha: 0.10 + pseudoRandom(i + 811) * 0.28,
-        color: STAR_COLORS[Math.floor(pseudoRandom(i + 77) * STAR_COLORS.length)],
-      }));
-
-      stars.forEach((star) => {
-        const [r, g, b] = star.color;
-        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${star.alpha})`;
-        ctx.beginPath();
-        ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
-        ctx.fill();
-      });
-    }
-
-    drawSpace();
-    window.addEventListener('resize', drawSpace);
-    return () => window.removeEventListener('resize', drawSpace);
-  }, []);
-
-  return <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-0 h-full w-full" aria-hidden="true" />;
-}
-
-/* ── Shared controls ── */
-
-const CONTROL_FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-app';
-const INPUT_STYLES = `w-full rounded-xl border border-line bg-white/[0.035] px-4 py-2.5 text-content placeholder:text-soft outline-none transition-colors hover:border-line-strong focus:border-sky-400/50 focus:bg-white/[0.05] ${CONTROL_FOCUS}`;
-
-type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
-
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: ButtonVariant;
-}
-
-const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'border border-sky-400/40 bg-sky-400 text-slate-950 shadow-[0_8px_24px_rgba(56,189,248,0.12)] hover:border-sky-300/60 hover:bg-sky-300',
-  secondary: 'border border-line bg-white/[0.035] text-content hover:border-line-strong hover:bg-white/[0.07]',
-  danger: 'border border-red-400/30 bg-red-500 text-white shadow-[0_8px_24px_rgba(239,68,68,0.12)] hover:border-red-300/40 hover:bg-red-400',
-  ghost: 'border border-transparent text-muted hover:bg-white/[0.05] hover:text-content',
-};
-
-function Button({ variant = 'secondary', className = '', type = 'button', ...props }: ButtonProps) {
-  return (
-    <button
-      type={type}
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none ${CONTROL_FOCUS} ${BUTTON_VARIANTS[variant]} ${className}`}
-      {...props}
-    />
-  );
-}
-
-function PositionBadge({ position, className = '' }: { position: number; className?: string }) {
-  const pos = getPositionInfo(position);
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${className}`}
-      style={{ backgroundColor: pos.bg, color: pos.color, borderColor: pos.border }}
-    >
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
-      {pos.label}
-    </span>
-  );
-}
-
-/* ── Picker modal ── */
-
-interface PickerProps {
-  open: boolean;
-  title: string;
-  moderators: Moderator[];
-  onPick: (moderator: Moderator) => void;
+function AssignModal({
+  existing, onClose, onDone, notify,
+}: {
+  existing: Moderator[];
   onClose: () => void;
-}
+  onDone: (nick: string) => Promise<void>;
+  notify: (t: Omit<Toast, 'id'>) => void;
+}) {
+  const [f, setF] = useState({
+    nickName: '', discord: '', discordId: '', vk: '', forum: '', tg: '', timezone: '', age: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const set = (k: keyof typeof f) => (v: string) => {
+    setF((p) => ({ ...p, [k]: v }));
+    if (k === 'nickName') setServerError(null);
+  };
 
-function Picker({ open, title, moderators, onPick, onClose }: PickerProps) {
-  const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const nick = f.nickName.trim();
+  const taken = existing.some((m) => m.nick_name.toLowerCase() === nick.toLowerCase());
+  const nickError = serverError ?? (taken ? 'Модератор с таким ником уже есть в команде' : null);
+  const idError = f.discordId.trim() && !/^\d{15,22}$/.test(f.discordId.trim())
+    ? 'Discord ID — это 17–19 цифр' : null;
+  const ageError = f.age.trim() && !/^\d{1,2}$/.test(f.age.trim()) ? 'Укажите возраст числом' : null;
+  const canSubmit = !!nick && !nickError && !idError && !ageError && !busy;
 
-  useEffect(() => {
-    if (open) { setQuery(''); setSelectedId(null); }
-  }, [open]);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') onClose(); }
-    if (open) window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  const filtered = moderators.filter((m) => m.nick_name.toLowerCase().includes(query.toLowerCase()));
-  const selected = moderators.find((m) => m.id === selectedId);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canSubmit) return;
+    setBusy(true);
+    try {
+      await gasApi.assign({
+        nickName: nick, vk: f.vk.trim(), forum: f.forum.trim(), tg: f.tg.trim(),
+        discord: f.discord.trim(), discordId: f.discordId.trim(),
+        timezone: f.timezone.trim(), age: f.age.trim(),
+      });
+    } catch (err) {
+      const e2 = err as Error & { code?: string };
+      if (e2.code === 'DUPLICATE') setServerError('Модератор с таким ником уже есть в команде');
+      else notify({ type: 'error', title: 'Не удалось назначить', message: e2.message });
+      setBusy(false);
+      return;
+    }
+    notify({ type: 'success', title: 'Модератор назначен', message: `${nick} — Мл. Модератор` });
+    await onDone(nick);
+    onClose();
+  }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 animate-[fadeIn_0.2s_ease] bg-slate-950/75 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-panel animate-[slideUp_0.25s_ease]">
-        <div className="flex items-center justify-between border-b border-line px-5 py-4 sm:px-6">
-          <h3 className="text-lg font-semibold tracking-[-0.01em] text-content">{title}</h3>
-          <button onClick={onClose} aria-label="Закрыть" className={`flex h-9 w-9 items-center justify-center rounded-lg text-soft transition-colors hover:bg-white/[0.06] hover:text-content ${CONTROL_FOCUS}`}>
-            <X size={19} />
-          </button>
+    <Modal title="Новый модератор" subtitle="Назначается на должность «Мл. Модератор»" onClose={onClose} width="max-w-xl">
+      <form onSubmit={submit}>
+        <div className="space-y-6 px-5 py-5 sm:px-6">
+          <Field label="Ник" required autoFocus value={f.nickName} onChange={set('nickName')} placeholder="Например, Ivan_Petrov" error={nickError} />
+
+          <fieldset className="space-y-4">
+            <legend className="mb-3 text-xs font-semibold uppercase tracking-[0.08em] text-soft">Связь</legend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Discord" value={f.discord} onChange={set('discord')} placeholder="username" />
+              <Field label="Discord ID" mono inputMode="numeric" value={f.discordId} onChange={set('discordId')} placeholder="18 цифр" error={idError} />
+              <Field label="Telegram" value={f.tg} onChange={set('tg')} placeholder="@username" />
+              <Field label="ВК" value={f.vk} onChange={set('vk')} placeholder="Ссылка или ID" />
+              <Field label="Форум" value={f.forum} onChange={set('forum')} placeholder="Ссылка или ID" />
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-4">
+            <legend className="mb-3 text-xs font-semibold uppercase tracking-[0.08em] text-soft">О человеке</legend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Часовой пояс" value={f.timezone} onChange={set('timezone')} placeholder="МСК, МСК+2…" />
+              <Field label="Возраст" inputMode="numeric" value={f.age} onChange={set('age')} placeholder="18" error={ageError} />
+            </div>
+          </fieldset>
         </div>
-        <div className="overflow-y-auto p-5 sm:p-6">
-          <div className="relative mb-4">
-            <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-soft" />
-            <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск по нику..." autoFocus
-              className={`${INPUT_STYLES} pl-11`} />
+        <footer className="flex items-center justify-end gap-2 border-t border-line bg-app/40 px-5 py-4 sm:px-6">
+          <Button variant="ghost" onClick={onClose}>Отмена</Button>
+          <Button type="submit" variant="primary" disabled={!canSubmit}>
+            <Plus size={16} />{busy ? 'Назначаем…' : 'Назначить'}
+          </Button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}
+
+/* ───────────────────────── Снятие ───────────────────────── */
+
+const REASON_PRESETS = ['Неактивность', 'По собственному желанию', 'Нарушение правил', 'Недостаточная результативность'];
+
+function DismissModal({
+  mod, onClose, onDone, notify,
+}: {
+  mod: Moderator;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+  notify: (t: Omit<Toast, 'id'>) => void;
+}) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function confirm() {
+    if (!reason.trim()) return;
+    setBusy(true);
+    try {
+      await gasApi.dismiss(mod.nick_name, reason.trim());
+    } catch (err) {
+      notify({ type: 'error', title: 'Не удалось снять', message: (err as Error).message });
+      setBusy(false);
+      return;
+    }
+    notify({ type: 'success', title: 'Модератор снят', message: `${mod.nick_name} перенесён в архив.` });
+    await onDone();
+    onClose();
+  }
+
+  return (
+    <Modal title={`Снять ${mod.nick_name}?`} subtitle="Запись будет перенесена в архив" onClose={onClose}>
+      <div className="space-y-5 px-5 py-5 sm:px-6">
+        <div className="flex items-center gap-3 rounded-lg border border-line bg-app/50 p-3">
+          <Avatar nick={mod.nick_name} />
+          <div className="min-w-0">
+            <p className="truncate font-medium">{mod.nick_name}</p>
+            <p className="text-[13px] text-muted">{rankOf(mod.position).label}</p>
           </div>
-          <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
-            {filtered.length === 0 && <p className="py-8 text-center text-sm text-soft">Ничего не найдено</p>}
-            {filtered.map((mod) => {
-              const pos = getPositionInfo(mod.position);
-              const isSelected = mod.id === selectedId;
-              return (
-                <button key={mod.id} onClick={() => setSelectedId(mod.id)}
-                  className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${CONTROL_FOCUS} ${isSelected ? 'border-sky-400/45 bg-sky-400/[0.08]' : 'border-line bg-white/[0.025] hover:border-line-strong hover:bg-white/[0.05]'}`}>
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm font-bold" style={{ backgroundColor: pos.bg, color: pos.color, borderColor: pos.border }}>
-                      {mod.nick_name.charAt(0).toUpperCase()}
-                    </div>
-                    <span className="truncate font-medium text-content">{mod.nick_name}</span>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <PositionBadge position={mod.position} />
-                    {isSelected && <Check size={18} className="text-sky-400" />}
-                  </div>
-                </button>
-              );
-            })}
+        </div>
+
+        <div>
+          <label htmlFor="reason" className="mb-1.5 block text-[13px] font-medium text-muted">
+            Причина<span className="ml-0.5 text-danger">*</span>
+          </label>
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {REASON_PRESETS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setReason(p)}
+                className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${FOCUS} ${reason === p ? 'border-danger/50 bg-danger/10 text-danger' : 'border-line text-muted hover:border-line-strong hover:text-content'}`}
+              >
+                {p}
+              </button>
+            ))}
           </div>
-          <div className="mt-6 flex justify-end gap-3">
-            <Button onClick={onClose}>Отмена</Button>
-            <Button variant="primary" onClick={() => selected && onPick(selected)} disabled={!selected}>Выбрать</Button>
-          </div>
+          <textarea
+            id="reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={3}
+            autoFocus
+            placeholder="Опишите причину своими словами или выберите вариант выше"
+            className={`${INPUT} resize-none focus:border-danger/60`}
+          />
+        </div>
+
+        <div className="flex gap-2.5 rounded-lg border border-danger/25 bg-danger/[0.07] px-3.5 py-3 text-[13px] text-muted">
+          <TriangleAlert size={16} className="mt-0.5 shrink-0 text-danger" />
+          <span>Действие нельзя отменить из панели — вернуть человека можно только новым назначением.</span>
         </div>
       </div>
+      <footer className="flex items-center justify-end gap-2 border-t border-line bg-app/40 px-5 py-4 sm:px-6">
+        <Button variant="ghost" onClick={onClose}>Отмена</Button>
+        <Button variant="danger" onClick={confirm} disabled={!reason.trim() || busy}>
+          <UserMinus size={16} />{busy ? 'Снимаем…' : 'Снять с должности'}
+        </Button>
+      </footer>
+    </Modal>
+  );
+}
+
+/* ───────────────────────── Профиль ───────────────────────── */
+
+function ContactRow({ label, value, mono, notify }: {
+  label: string; value: string; mono?: boolean; notify: (t: Omit<Toast, 'id'>) => void;
+}) {
+  const [done, setDone] = useState(false);
+  const isLink = /^https?:\/\//i.test(value);
+
+  async function copy() {
+    if (await copyText(value)) {
+      setDone(true);
+      setTimeout(() => setDone(false), 1400);
+    } else {
+      notify({ type: 'error', title: 'Не удалось скопировать' });
+    }
+  }
+
+  return (
+    <div className="group flex items-center gap-3 py-2">
+      <span className="w-[88px] shrink-0 text-[13px] text-soft">{label}</span>
+      {isLink ? (
+        <a href={value} target="_blank" rel="noreferrer" className={`flex min-w-0 flex-1 items-center gap-1 truncate text-sm text-content underline decoration-line-strong underline-offset-2 hover:decoration-accent ${FOCUS}`}>
+          <span className="truncate">{value.replace(/^https?:\/\//i, '')}</span>
+          <ArrowUpRight size={13} className="shrink-0 text-soft" />
+        </a>
+      ) : (
+        <span className={`min-w-0 flex-1 truncate text-sm ${mono ? 'font-mono text-[13px]' : ''}`} title={value}>{value}</span>
+      )}
+      <button
+        onClick={copy}
+        aria-label={`Скопировать: ${label}`}
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-soft transition-colors hover:bg-raised hover:text-content ${FOCUS}`}
+      >
+        {done ? <Check size={14} className="text-ok" /> : <Copy size={14} />}
+      </button>
     </div>
   );
 }
 
-/* ── ResultNotice toast ── */
+function Ladder({ current, target }: { current: number; target: number | null }) {
+  return (
+    <ol className="relative space-y-0.5">
+      {[...RANKS].reverse().map((r) => {
+        const isCurrent = r.level === current;
+        const isTarget = r.level === target;
+        return (
+          <li
+            key={r.level}
+            className={`flex items-center gap-3 rounded-md px-2.5 py-1.5 text-sm transition-colors ${
+              isTarget ? 'bg-accent/15 text-content ring-1 ring-accent/40'
+              : isCurrent ? 'bg-raised text-content' : 'text-soft'
+            }`}
+          >
+            <span className="w-4 text-center font-mono text-xs tabular-nums">{r.level}</span>
+            <span className="flex-1">{r.label}</span>
+            {isCurrent && <span className="text-[11px] uppercase tracking-wider text-muted">сейчас</span>}
+            {isTarget && <span className="text-[11px] uppercase tracking-wider text-accent">будет</span>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
-function ResultNotice({ notice, onDismiss }: { notice: NoticeData | null; onDismiss: () => void }) {
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(onDismiss, 5000);
-    return () => clearTimeout(timer);
-  }, [notice, onDismiss]);
+function Profile({ mod, onClose, onChange, onDismiss, notify }: {
+  mod: Moderator;
+  onClose: () => void;
+  onChange: (mod: Moderator, dir: 1 | -1) => Promise<boolean>;
+  onDismiss: () => void;
+  notify: (t: Omit<Toast, 'id'>) => void;
+}) {
+  const [pending, setPending] = useState<1 | -1 | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  if (!notice) return null;
+  const canUp = mod.position < MAX_PROMOTE;
+  const canDown = mod.position > 1;
+  const target = pending ? mod.position + pending : null;
 
-  const Icon = notice.type === 'success' ? CheckCircle2 : notice.type === 'error' ? XCircle : Info;
-  const color = notice.type === 'success' ? 'border-emerald-400/25' : notice.type === 'error' ? 'border-red-400/25' : 'border-sky-400/25';
-  const iconColor = notice.type === 'success' ? 'text-emerald-400' : notice.type === 'error' ? 'text-red-400' : 'text-sky-400';
+  async function run() {
+    if (!pending) return;
+    setBusy(true);
+    const ok = await onChange(mod, pending);
+    setBusy(false);
+    if (ok) setPending(null);
+  }
+
+  const contacts: [string, string, boolean?][] = [
+    ['Discord', mod.discord],
+    ['Discord ID', mod.discord_id, true],
+    ['Telegram', mod.tg],
+    ['ВК', mod.vk],
+    ['Форум', mod.forum],
+  ].filter(([, v]) => !!v) as [string, string, boolean?][];
 
   return (
-    <div className="fixed right-6 top-6 z-[60] animate-[slideInRight_0.25s_ease]">
-      <div className={`flex items-start gap-3 rounded-xl border bg-panel px-5 py-4 shadow-panel ${color}`}>
-        <Icon size={21} className={`${iconColor} mt-0.5 shrink-0`} />
-        <div className="min-w-[200px] max-w-sm">
-          <p className="font-semibold text-content">{notice.title}</p>
-          <p className="mt-0.5 text-sm text-muted">{notice.message}</p>
+    <div className="flex h-full flex-col">
+      <div className="flex items-start gap-4 border-b border-line p-5">
+        <Avatar nick={mod.nick_name} size={52} />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-xl font-semibold tracking-tight">{mod.nick_name}</h2>
+          <div className="mt-1"><RankTag level={mod.position} /></div>
         </div>
-        <button onClick={onDismiss} aria-label="Закрыть уведомление" className={`ml-2 rounded-md p-1 text-soft transition-colors hover:bg-white/[0.05] hover:text-content ${CONTROL_FOCUS}`}>
-          <X size={17} />
+        <button onClick={onClose} aria-label="Закрыть профиль" className={`-mr-1 -mt-1 flex h-9 w-9 items-center justify-center rounded-lg text-soft hover:bg-raised hover:text-content lg:hidden ${FOCUS}`}>
+          <X size={18} />
         </button>
       </div>
+
+      <div className="flex-1 space-y-6 overflow-y-auto p-5">
+        <section>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-soft">Должность</h3>
+          <Ladder current={mod.position} target={target} />
+
+          {pending ? (
+            <div className="mt-3 animate-rise rounded-lg border border-accent/30 bg-accent/[0.07] p-3.5">
+              <p className="text-sm">
+                {pending === 1 ? 'Повысить' : 'Понизить'} <b>{mod.nick_name}</b> до «{rankOf(mod.position + pending).label}»?
+              </p>
+              <div className="mt-3 flex gap-2">
+                <Button variant="primary" onClick={run} disabled={busy} className="flex-1">
+                  {busy ? 'Применяем…' : 'Подтвердить'}
+                </Button>
+                <Button variant="ghost" onClick={() => setPending(null)} disabled={busy}>Отмена</Button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Button onClick={() => setPending(1)} disabled={!canUp} title={canUp ? undefined : 'Выше этой должности повысить нельзя'}>
+                <ArrowUp size={15} />Повысить
+              </Button>
+              <Button onClick={() => setPending(-1)} disabled={!canDown} title={canDown ? undefined : 'Это минимальная должность'}>
+                <ArrowDown size={15} />Понизить
+              </Button>
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-soft">Контакты</h3>
+          {contacts.length ? (
+            <div className="divide-y divide-line">
+              {contacts.map(([l, v, m]) => <ContactRow key={l} label={l} value={v} mono={m} notify={notify} />)}
+            </div>
+          ) : (
+            <p className="py-2 text-sm text-soft">Контакты не указаны</p>
+          )}
+        </section>
+
+        <section>
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-soft">О человеке</h3>
+          <dl className="divide-y divide-line text-sm">
+            {[
+              ['В команде', `${tenure(mod.created_at)} · с ${formatDate(mod.created_at)}`],
+              ['Часовой пояс', mod.timezone],
+              ['Возраст', mod.age],
+            ].filter(([, v]) => v).map(([k, v]) => (
+              <div key={k} className="flex gap-3 py-2">
+                <dt className="w-[88px] shrink-0 text-[13px] text-soft">{k}</dt>
+                <dd className="min-w-0 flex-1">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
+
+      <div className="border-t border-line p-4">
+        <Button variant="danger" onClick={onDismiss} className="w-full">
+          <UserMinus size={16} />Снять с должности
+        </Button>
+      </div>
     </div>
   );
 }
 
-/* ── MainView ── */
+/* ───────────────────────── Список ───────────────────────── */
 
-function ActionCard({ icon, title, description, accent, onClick }: { icon: React.ReactNode; title: string; description: string; accent: string; onClick: () => void }) {
+function RosterRow({ mod, active, onSelect }: { mod: Moderator; active: boolean; onSelect: () => void }) {
   return (
-    <button onClick={onClick}
-      className={`group relative flex flex-col items-start gap-4 rounded-2xl border border-line bg-panel p-6 text-left shadow-panel transition-colors hover:border-line-strong hover:bg-raised ${CONTROL_FOCUS}`}>
-      <div className="flex h-12 w-12 items-center justify-center rounded-xl border transition-colors" style={{ backgroundColor: accent + '12', color: accent, borderColor: accent + '24' }}>{icon}</div>
-      <div>
-        <h3 className="text-lg font-semibold tracking-[-0.01em] text-content">{title}</h3>
-        <p className="mt-1 text-sm leading-6 text-muted">{description}</p>
-      </div>
+    <button
+      onClick={onSelect}
+      aria-current={active}
+      className={`grid w-full grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 text-left transition-colors md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_120px] ${FOCUS} focus-visible:ring-inset focus-visible:ring-offset-0 ${
+        active ? 'bg-accent/[0.09] shadow-[inset_2px_0_0_rgb(var(--accent))]' : 'hover:bg-raised/70'
+      }`}
+    >
+      <span className="flex min-w-0 items-center gap-3">
+        <Avatar nick={mod.nick_name} />
+        <span className="min-w-0">
+          <span className="block truncate font-medium">{mod.nick_name}</span>
+          <span className="block truncate text-xs text-soft md:hidden">{rankOf(mod.position).label}</span>
+        </span>
+      </span>
+      <span className="hidden md:block"><RankTag level={mod.position} /></span>
+      <span className="hidden text-right text-[13px] text-soft md:block">{tenure(mod.created_at)}</span>
+      <span className="md:hidden"><Pips level={mod.position} /></span>
     </button>
   );
 }
 
-function MainView({ onNavigate, moderatorCount }: { onNavigate: (view: ViewName) => void; moderatorCount: number }) {
+function Skeleton() {
   return (
-    <div className="relative z-10 mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center px-4 py-16">
-      <div className="mb-2 flex items-center gap-2 rounded-full border border-line bg-panel px-4 py-1.5 text-xs font-medium text-muted">
-        <Shield size={14} className="text-sky-400" />Панель управления
-      </div>
-      <h1 className="mt-4 text-center text-4xl font-bold tracking-[-0.035em] text-content sm:text-5xl md:text-6xl">
-        Управление<br />
-        <span className="text-sky-300">модераторами</span>
-      </h1>
-      <p className="mt-5 max-w-xl text-center text-base text-muted sm:text-lg">Назначение, повышение, понижение и снятие модераторов. Все в одном месте.</p>
-      <div className="mt-4 flex items-center gap-2 rounded-xl border border-line bg-panel px-5 py-2.5 text-sm text-muted">
-        <Users size={16} className="text-sky-400" /><span>Активных модераторов: </span><span className="font-bold tabular-nums text-content">{moderatorCount}</span>
-      </div>
-      <div className="mt-12 grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <ActionCard icon={<UserPlus size={24} />} title="Назначить" description="Добавить нового модератора в команду" accent="#38bdf8" onClick={() => onNavigate('assign')} />
-        <ActionCard icon={<ArrowUpCircle size={24} />} title="Повысить" description="Повысить модератора в должности" accent="#fbbf24" onClick={() => onNavigate('promote')} />
-        <ActionCard icon={<ArrowDownCircle size={24} />} title="Понизить" description="Понизить модератора в должности" accent="#fb923c" onClick={() => onNavigate('demote')} />
-        <ActionCard icon={<UserMinus size={24} />} title="Снять" description="Снять модератора с должности" accent="#f87171" onClick={() => onNavigate('dismiss')} />
-        <ActionCard icon={<Users size={24} />} title="Список модераторов" description="Просмотр всех активных модераторов" accent="#93c5fd" onClick={() => onNavigate('list')} />
-      </div>
-    </div>
-  );
-}
-
-/* ── AssignView ── */
-
-function Field({ label, value, onChange, placeholder, required, type = 'text' }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; required?: boolean; type?: string }) {
-  return (
-    <div>
-      <label className="mb-1.5 block text-sm font-medium text-muted">{label} {required && <span className="text-sky-400">*</span>}</label>
-      <input type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-        className={INPUT_STYLES} />
-    </div>
-  );
-}
-
-function AssignView({ onBack, onResult }: { onBack: () => void; onResult: (notice: NoticeData) => void }) {
-  const [nickName, setNickName] = useState('');
-  const [vk, setVk] = useState('');
-  const [forum, setForum] = useState('');
-  const [tg, setTg] = useState('');
-  const [discord, setDiscord] = useState('');
-  const [discordId, setDiscordId] = useState('');
-  const [timezone, setTimezone] = useState('');
-  const [age, setAge] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!nickName.trim()) return;
-    setSubmitting(true);
-    const data = { nickName: nickName.trim(), vk: vk.trim(), forum: forum.trim(), tg: tg.trim(), discord: discord.trim(), discordId: discordId.trim(), timezone: timezone.trim(), age: age.trim() };
-    try {
-      await gasApi.assign(data);
-    } catch (error) {
-      const apiError = error as Error & { code?: string };
-      onResult(apiError.code === 'DUPLICATE'
-        ? { type: 'error', title: 'Ник уже занят', message: `Модератор с ником "${data.nickName}" уже существует.` }
-        : { type: 'error', title: 'Ошибка', message: apiError.message });
-      return;
-    } finally {
-      setSubmitting(false);
-    }
-    onResult({ type: 'success', title: 'Модератор назначен', message: `${data.nickName} успешно добавлен в команду.` });
-    onBack();
-  }
-
-  return (
-    <div className="relative z-10 mx-auto min-h-screen max-w-2xl px-4 py-8">
-      <Button variant="ghost" onClick={onBack} className="mb-6 -ml-3 font-medium"><ArrowLeft size={18} />Назад</Button>
-      <div className="mb-8 flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-400/10 text-sky-400"><UserPlus size={23} /></div>
-        <div><h1 className="text-2xl font-bold tracking-[-0.025em] text-content">Назначить модератора</h1><p className="text-sm text-muted">Заполните данные нового модератора</p></div>
-      </div>
-      <form onSubmit={handleSubmit} className="space-y-5 rounded-2xl border border-line bg-panel p-6 shadow-panel sm:p-8">
-        <Field label="Ник" value={nickName} onChange={setNickName} placeholder="Введите ник" required />
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <Field label="ВК" value={vk} onChange={setVk} placeholder="Ссылка или ID" />
-          <Field label="Форум" value={forum} onChange={setForum} placeholder="Ссылка или ID" />
-          <Field label="Telegram" value={tg} onChange={setTg} placeholder="@username" />
-          <Field label="Discord" value={discord} onChange={setDiscord} placeholder="username" />
-          <Field label="Discord ID" value={discordId} onChange={setDiscordId} placeholder="ID" />
-          <Field label="Часовой пояс" value={timezone} onChange={setTimezone} placeholder="МСК" />
-          <Field label="Возраст" value={age} onChange={setAge} placeholder="Возраст" />
+    <div className="divide-y divide-line">
+      {Array.from({ length: 7 }, (_, i) => (
+        <div key={i} className="flex animate-shimmer items-center gap-3 px-4 py-3" style={{ animationDelay: `${i * 80}ms` }}>
+          <div className="h-9 w-9 rounded-lg bg-raised" />
+          <div className="h-3.5 w-36 rounded bg-raised" />
+          <div className="ml-auto hidden h-3.5 w-40 rounded bg-raised md:block" />
         </div>
-        <div className="flex justify-end pt-2">
-          <Button type="submit" variant="primary" disabled={submitting || !nickName.trim()} className="px-6 py-3">
-            <Send size={16} />{submitting ? 'Назначение...' : 'Назначить'}
-          </Button>
-        </div>
-      </form>
+      ))}
     </div>
   );
 }
 
-/* ── ActionView (promote/demote) ── */
-
-function ActionView({ mode, moderators, onBack, onResult, onModeratorsChanged }: {
-  mode: 'promote' | 'demote'; moderators: Moderator[]; onBack: () => void; onResult: (notice: NoticeData) => void; onModeratorsChanged: () => void;
-}) {
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [selected, setSelected] = useState<Moderator | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const isPromote = mode === 'promote';
-  const Icon = isPromote ? ArrowUpCircle : ArrowDownCircle;
-  const accent = isPromote ? '#fbbf24' : '#fb923c';
-  const eligible = moderators.filter((m) => isPromote ? m.position < 5 : m.position > 1);
-  const targetPosition = selected ? (isPromote ? getNextPosition(selected.position) : getPrevPosition(selected.position)) : null;
-
-  async function handleConfirm() {
-    if (!selected || !targetPosition) return;
-    setSubmitting(true);
-    try {
-      await gasApi.changePosition(selected.nick_name, isPromote ? 1 : -1);
-    } catch (error) {
-      onResult({ type: 'error', title: 'Ошибка', message: (error as Error).message });
-      return;
-    } finally {
-      setSubmitting(false);
-    }
-    const posInfo = getPositionInfo(targetPosition);
-    onResult({ type: 'success', title: isPromote ? 'Модератор повышен' : 'Модератор понижен', message: `${selected.nick_name} → ${posInfo.label}` });
-    onModeratorsChanged();
-    onBack();
-  }
-
-  return (
-    <div className="relative z-10 mx-auto min-h-screen max-w-2xl px-4 py-8">
-      <Button variant="ghost" onClick={onBack} className="mb-6 -ml-3 font-medium"><ArrowLeft size={18} />Назад</Button>
-      <div className="mb-8 flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl border" style={{ backgroundColor: accent + '12', color: accent, borderColor: accent + '24' }}><Icon size={23} /></div>
-        <div>
-          <h1 className="text-2xl font-bold tracking-[-0.025em] text-content">{isPromote ? 'Повысить модератора' : 'Понизить модератора'}</h1>
-          <p className="text-sm text-muted">{isPromote ? 'Выберите модератора для повышения' : 'Выберите модератора для понижения'}</p>
-        </div>
-      </div>
-      <div className="space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-panel sm:p-8">
-        {eligible.length === 0 ? (
-          <p className="py-12 text-center text-soft">{isPromote ? 'Нет модераторов, доступных для повышения' : 'Нет модераторов, доступных для понижения'}</p>
-        ) : (
-          <>
-            <button onClick={() => setPickerOpen(true)}
-              className={`flex w-full items-center justify-between rounded-xl border border-line bg-white/[0.025] px-5 py-4 text-left transition-colors hover:border-line-strong hover:bg-white/[0.05] ${CONTROL_FOCUS}`}>
-              <div><p className="text-sm text-muted">{isPromote ? 'Кого повысить?' : 'Кого понизить?'}</p><p className="mt-0.5 font-medium text-content">{selected ? selected.nick_name : 'Выберите модератора'}</p></div>
-              <ChevronRight size={20} className="text-soft" />
-            </button>
-            {selected && targetPosition && (
-              <div className="animate-[fadeIn_0.25s_ease] rounded-xl border border-line bg-raised p-5">
-                <p className="mb-3 text-sm text-muted">Изменение должности:</p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <PositionBadge position={selected.position} className="px-3 text-sm" />
-                  <ChevronRight size={18} className="text-soft" />
-                  <PositionBadge position={targetPosition} className="px-3 text-sm" />
-                </div>
-              </div>
-            )}
-            {selected && (
-              <div className="flex justify-end pt-2">
-                <Button variant="primary" onClick={handleConfirm} disabled={submitting} className="px-6 py-3">
-                  {submitting ? 'Выполнение...' : isPromote ? 'Повысить' : 'Понизить'}
-                </Button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-      <Picker open={pickerOpen} title="Выберите модератора" moderators={eligible}
-        onPick={(mod) => { setSelected(mod); setPickerOpen(false); }} onClose={() => setPickerOpen(false)} />
-    </div>
-  );
-}
-
-/* ── DismissView ── */
-
-function DismissView({ moderators, onBack, onResult, onModeratorsChanged }: {
-  moderators: Moderator[]; onBack: () => void; onResult: (notice: NoticeData) => void; onModeratorsChanged: () => void;
-}) {
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [selected, setSelected] = useState<Moderator | null>(null);
-  const [reason, setReason] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleConfirm() {
-    if (!selected || !reason.trim()) return;
-    setSubmitting(true);
-    try {
-      await gasApi.dismiss(selected.nick_name, reason.trim());
-    } catch (error) {
-      onResult({ type: 'error', title: 'Ошибка', message: (error as Error).message });
-      return;
-    } finally {
-      setSubmitting(false);
-    }
-    onResult({ type: 'success', title: 'Модератор снят', message: `${selected.nick_name} снят с должности.` });
-    onModeratorsChanged();
-    onBack();
-  }
-
-  return (
-    <div className="relative z-10 mx-auto min-h-screen max-w-2xl px-4 py-8">
-      <Button variant="ghost" onClick={onBack} className="mb-6 -ml-3 font-medium"><ArrowLeft size={18} />Назад</Button>
-      <div className="mb-8 flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-red-400/20 bg-red-400/10 text-red-400"><UserMinus size={23} /></div>
-        <div><h1 className="text-2xl font-bold tracking-[-0.025em] text-content">Снять модератора</h1><p className="text-sm text-muted">Удалить модератора и перенести в архив</p></div>
-      </div>
-      <div className="space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-panel sm:p-8">
-        {moderators.length === 0 ? (
-          <p className="py-12 text-center text-soft">Нет активных модераторов</p>
-        ) : (
-          <>
-            <button onClick={() => setPickerOpen(true)}
-              className={`flex w-full items-center justify-between rounded-xl border border-line bg-white/[0.025] px-5 py-4 text-left transition-colors hover:border-line-strong hover:bg-white/[0.05] ${CONTROL_FOCUS}`}>
-              <div><p className="text-sm text-muted">Кого снять?</p><p className="mt-0.5 font-medium text-content">{selected ? selected.nick_name : 'Выберите модератора'}</p></div>
-              <ChevronRight size={20} className="text-soft" />
-            </button>
-            {selected && (
-              <div className="animate-[fadeIn_0.25s_ease] space-y-4 rounded-xl border border-line bg-raised p-5">
-                <div><PositionBadge position={selected.position} className="px-3 text-sm" /></div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-muted">Причина снятия <span className="text-red-400">*</span></label>
-                  <textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Укажите причину..." rows={3}
-                    className={`${INPUT_STYLES} resize-none focus:border-red-400/50 focus-visible:ring-red-400/60`} />
-                </div>
-              </div>
-            )}
-            {selected && reason.trim() && (
-              <div className="flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-4 py-3 text-sm text-amber-200/80">
-                <AlertTriangle size={16} className="mt-0.5 shrink-0" /><span>Действие необратимо. Модератор будет перенесён в архив.</span>
-              </div>
-            )}
-            {selected && (
-              <div className="flex justify-end pt-2">
-                <Button variant="danger" onClick={handleConfirm} disabled={submitting || !reason.trim()} className="px-6 py-3">
-                  <UserMinus size={16} />{submitting ? 'Снятие...' : 'Снять с должности'}
-                </Button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-      <Picker open={pickerOpen} title="Выберите модератора" moderators={moderators}
-        onPick={(mod) => { setSelected(mod); setPickerOpen(false); }} onClose={() => setPickerOpen(false)} />
-    </div>
-  );
-}
-
-/* ── ModeratorsListView ── */
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-}
-
-function ContactItem({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return (
-    <div className="flex items-center gap-2 rounded-lg border border-line bg-white/[0.025] px-3 py-2">
-      <span className="shrink-0 text-soft">{icon}</span>
-      <span className="shrink-0 text-xs text-soft">{label}:</span>
-      <span className="truncate text-sm text-content">{value}</span>
-    </div>
-  );
-}
-
-function ModeratorsListView({ moderators, onBack }: { moderators: Moderator[]; onBack: () => void }) {
-  const [query, setQuery] = useState('');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const filtered = moderators.filter((m) => m.nick_name.toLowerCase().includes(query.toLowerCase()));
-
-  return (
-    <div className="relative z-10 mx-auto min-h-screen max-w-4xl px-4 py-8">
-      <Button variant="ghost" onClick={onBack} className="mb-6 -ml-3 font-medium"><ArrowLeft size={18} />Назад</Button>
-      <div className="mb-8 flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-400/10 text-sky-400"><Users size={23} /></div>
-        <div><h1 className="text-2xl font-bold tracking-[-0.025em] text-content">Список модераторов</h1><p className="text-sm text-muted">Всего: {moderators.length}</p></div>
-      </div>
-      <div className="relative mb-6">
-        <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-soft" />
-        <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск по нику..."
-          className={`${INPUT_STYLES} pl-11`} />
-      </div>
-      {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-line bg-panel py-16 text-center shadow-panel">
-          <Users size={44} className="mx-auto mb-3 text-soft" />
-          <p className="text-muted">{moderators.length === 0 ? 'Список модераторов пуст' : 'Ничего не найдено'}</p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((mod) => {
-            const pos = getPositionInfo(mod.position);
-            const isExpanded = expandedId === mod.id;
-            return (
-              <div key={mod.id} className="overflow-hidden rounded-2xl border border-line bg-panel shadow-panel transition-colors hover:border-line-strong">
-                <button onClick={() => setExpandedId(isExpanded ? null : mod.id)} className={`flex w-full items-center justify-between gap-3 px-5 py-4 text-left ${CONTROL_FOCUS}`}>
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-sm font-bold" style={{ backgroundColor: pos.bg, color: pos.color, borderColor: pos.border }}>{mod.nick_name.charAt(0).toUpperCase()}</div>
-                    <div className="min-w-0"><p className="truncate font-semibold text-content">{mod.nick_name}</p><p className="text-xs text-soft">Назначен: {formatDate(mod.created_at)}</p></div>
-                  </div>
-                  <PositionBadge position={mod.position} className="shrink-0" />
-                </button>
-                {isExpanded && (
-                  <div className="animate-[fadeIn_0.2s_ease] border-t border-line bg-raised px-5 py-4">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {mod.vk && <ContactItem icon={<Send size={14} />} label="ВК" value={mod.vk} />}
-                      {mod.forum && <ContactItem icon={<MessageCircle size={14} />} label="Форум" value={mod.forum} />}
-                      {mod.tg && <ContactItem icon={<Send size={14} />} label="Telegram" value={mod.tg} />}
-                      {mod.discord && <ContactItem icon={<MessageCircle size={14} />} label="Discord" value={mod.discord} />}
-                      {mod.discord_id && <ContactItem icon={<Hash size={14} />} label="Discord ID" value={mod.discord_id} />}
-                      {mod.timezone && <ContactItem icon={<Clock size={14} />} label="Часовой пояс" value={mod.timezone} />}
-                      {mod.age && <ContactItem icon={<Calendar size={14} />} label="Возраст" value={mod.age} />}
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ── App ── */
+/* ───────────────────────── Приложение ───────────────────────── */
 
 export default function App() {
-  const [view, setView] = useState<ViewName>('main');
-  const [moderators, setModerators] = useState<Moderator[]>([]);
-  const [notice, setNotice] = useState<NoticeData | null>(null);
+  const [mods, setMods] = useState<Moderator[] | null>(null);
+  const [loadError, setLoadError] = useState<{ code?: string; message: string } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
-  const fetchModerators = useCallback(async () => {
+  const [query, setQuery] = useState('');
+  const [rankFilter, setRankFilter] = useState(0);
+  const [sort, setSort] = useState<SortKey>('rank');
+  const [selectedNick, setSelectedNick] = useState<string | null>(null);
+
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [dismissOpen, setDismissOpen] = useState(false);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const toastId = useRef(0);
+
+  const notify = useCallback((t: Omit<Toast, 'id'>) => {
+    setToasts((p) => [...p.slice(-3), { ...t, id: ++toastId.current }]);
+  }, []);
+  const dismissToast = useCallback((id: number) => setToasts((p) => p.filter((t) => t.id !== id)), []);
+
+  const load = useCallback(async () => {
+    setRefreshing(true);
     try {
-      const data = await gasApi.list();
-      setModerators(data);
-    } catch (error) {
-      setNotice({ type: 'error', title: 'Ошибка загрузки', message: (error as Error).message });
+      setMods(await gasApi.list());
+      setLoadError(null);
+      setUpdatedAt(new Date());
+    } catch (e) {
+      const err = e as GasBridgeError;
+      setLoadError({ code: err.code, message: err.message });
+    } finally {
+      setRefreshing(false);
     }
   }, []);
 
-  useEffect(() => { fetchModerators(); }, [fetchModerators]);
+  useEffect(() => { void load(); }, [load]);
 
-  function navigate(v: ViewName) { setView(v); }
-  function handleResult(n: NoticeData) { setNotice(n); }
+  // «/» — быстрый поиск, Esc — снять выделение
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const tag = (e.target as HTMLElement).tagName;
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA';
+      if (e.key === '/' && !typing && !assignOpen && !dismissOpen) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (e.key === 'Escape' && !assignOpen && !dismissOpen && !typing) setSelectedNick(null);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [assignOpen, dismissOpen]);
+
+  const counts = useMemo(() => {
+    const c = new Map<number, number>();
+    (mods ?? []).forEach((m) => c.set(m.position, (c.get(m.position) ?? 0) + 1));
+    return c;
+  }, [mods]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = (mods ?? []).filter(
+      (m) => (!rankFilter || m.position === rankFilter) && (!q || m.nick_name.toLowerCase().includes(q)),
+    );
+    const byName = (a: Moderator, b: Moderator) => a.nick_name.localeCompare(b.nick_name, 'ru');
+    const time = (m: Moderator) => parseDate(m.created_at)?.getTime() ?? 0;
+    return [...list].sort((a, b) =>
+      sort === 'name' ? byName(a, b)
+      : sort === 'date' ? time(b) - time(a) || byName(a, b)
+      : b.position - a.position || byName(a, b));
+  }, [mods, query, rankFilter, sort]);
+
+  const selected = mods?.find((m) => m.nick_name === selectedNick) ?? null;
+
+  async function changePosition(mod: Moderator, dir: 1 | -1): Promise<boolean> {
+    try {
+      await gasApi.changePosition(mod.nick_name, dir);
+    } catch (e) {
+      notify({ type: 'error', title: 'Не удалось изменить должность', message: (e as Error).message });
+      return false;
+    }
+    notify({
+      type: 'success',
+      title: dir === 1 ? 'Модератор повышен' : 'Модератор понижен',
+      message: `${mod.nick_name} → ${rankOf(mod.position + dir).label}`,
+    });
+    await load();
+    return true;
+  }
+
+  const total = mods?.length ?? 0;
+  const filtersActive = !!query.trim() || rankFilter !== 0;
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-app font-sans text-content">
-      <SpaceBackground />
-      <div className="relative z-10">
-        {view === 'main' && <MainView onNavigate={navigate} moderatorCount={moderators.length} />}
-        {view === 'assign' && <AssignView onBack={() => navigate('main')} onResult={handleResult} />}
-        {view === 'promote' && <ActionView mode="promote" moderators={moderators} onBack={() => navigate('main')} onResult={handleResult} onModeratorsChanged={fetchModerators} />}
-        {view === 'demote' && <ActionView mode="demote" moderators={moderators} onBack={() => navigate('main')} onResult={handleResult} onModeratorsChanged={fetchModerators} />}
-        {view === 'dismiss' && <DismissView moderators={moderators} onBack={() => navigate('main')} onResult={handleResult} onModeratorsChanged={fetchModerators} />}
-        {view === 'list' && <ModeratorsListView moderators={moderators} onBack={() => navigate('main')} />}
+    <div className="min-h-screen bg-app font-sans text-content">
+      <div className="mx-auto flex min-h-screen max-w-[1240px] flex-col px-4 pb-10 pt-6 sm:px-6 lg:pt-10">
+        {/* Шапка */}
+        <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[32px]">Команда модерации</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+              {mods ? (
+                <span>
+                  <span className="font-mono tabular-nums text-content">{total}</span>{' '}
+                  {plural(total, ['модератор', 'модератора', 'модераторов'])}
+                </span>
+              ) : <span>Загружаем список…</span>}
+              {updatedAt && (
+                <>
+                  <span className="text-line-strong">·</span>
+                  <span className="text-soft">обновлено {updatedAt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span>
+                </>
+              )}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={() => void load()} disabled={refreshing} aria-label="Обновить список" className="w-10 !px-0">
+              <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
+            </Button>
+            <Button variant="primary" onClick={() => setAssignOpen(true)} disabled={!mods}>
+              <Plus size={17} />Назначить
+            </Button>
+          </div>
+        </header>
+
+        {loadError && !mods ? (
+          <div className="mx-auto mt-10 max-w-md animate-rise rounded-2xl border border-line bg-panel p-8 text-center">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-raised text-muted">
+              <WifiOff size={22} />
+            </div>
+            <h2 className="text-lg font-semibold">
+              {loadError.code === 'OPENED_DIRECTLY' ? 'Откройте через Apps Script' : 'Не удалось загрузить список'}
+            </h2>
+            <p className="mt-2 text-sm text-muted">{loadError.message}</p>
+            {loadError.code !== 'OPENED_DIRECTLY' && (
+              <Button onClick={() => void load()} className="mt-5"><RefreshCw size={15} />Повторить</Button>
+            )}
+          </div>
+        ) : (
+          <div className="grid flex-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+            {/* Левая колонка */}
+            <section className="min-w-0 animate-rise">
+              <div className="mb-3 flex flex-col gap-3 sm:flex-row">
+                <div className="relative flex-1">
+                  <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-soft" />
+                  <input
+                    ref={searchRef}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Найти по нику"
+                    aria-label="Поиск по нику"
+                    className={`${INPUT} pl-10 pr-10`}
+                  />
+                  {query ? (
+                    <button onClick={() => setQuery('')} aria-label="Очистить" className={`absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-soft hover:text-content ${FOCUS}`}>
+                      <X size={15} />
+                    </button>
+                  ) : (
+                    <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-line px-1.5 font-mono text-[11px] text-soft sm:block">/</kbd>
+                  )}
+                </div>
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as SortKey)}
+                  aria-label="Сортировка"
+                  className={`${INPUT} sm:w-48`}
+                >
+                  {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                </select>
+              </div>
+
+              {/* Фильтр по должностям */}
+              <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Фильтр по должности">
+                {[{ level: 0, label: 'Все' }, ...[...RANKS].reverse()].map((r) => {
+                  const n = r.level === 0 ? total : counts.get(r.level) ?? 0;
+                  const on = rankFilter === r.level;
+                  return (
+                    <button
+                      key={r.level}
+                      role="tab"
+                      aria-selected={on}
+                      onClick={() => setRankFilter(r.level)}
+                      className={`flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] transition-colors ${FOCUS} ${
+                        on ? 'border-accent/50 bg-accent/10 text-content'
+                        : n === 0 && r.level !== 0 ? 'border-line text-soft/60 hover:border-line-strong'
+                        : 'border-line text-muted hover:border-line-strong hover:text-content'
+                      }`}
+                    >
+                      {r.label}
+                      <span className={`font-mono text-xs tabular-nums ${on ? 'text-accent' : 'text-soft'}`}>{n}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="overflow-hidden rounded-xl border border-line bg-panel">
+                <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_120px] gap-4 border-b border-line px-4 py-2 text-xs font-medium uppercase tracking-[0.06em] text-soft md:grid">
+                  <span>Модератор</span><span>Должность</span><span className="text-right">В команде</span>
+                </div>
+
+                {!mods ? <Skeleton /> : visible.length === 0 ? (
+                  <div className="px-6 py-16 text-center">
+                    <Users size={32} className="mx-auto mb-3 text-soft" />
+                    <p className="font-medium">{filtersActive ? 'Никого не нашли' : 'В команде пока никого нет'}</p>
+                    <p className="mx-auto mt-1 max-w-xs text-sm text-muted">
+                      {filtersActive ? 'Попробуйте другой ник или сбросьте фильтр по должности.' : 'Назначьте первого модератора, и он появится здесь.'}
+                    </p>
+                    <div className="mt-5">
+                      {filtersActive
+                        ? <Button onClick={() => { setQuery(''); setRankFilter(0); }}>Сбросить фильтры</Button>
+                        : <Button variant="primary" onClick={() => setAssignOpen(true)}><Plus size={16} />Назначить</Button>}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-line">
+                    {visible.map((m) => (
+                      <RosterRow key={m.id} mod={m} active={m.nick_name === selectedNick} onSelect={() => setSelectedNick(m.nick_name)} />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {mods && visible.length > 0 && (
+                <p className="mt-3 px-1 text-xs text-soft">
+                  {filtersActive ? `Показано ${visible.length} из ${total}` : 'Нажмите на человека, чтобы открыть профиль и действия'}
+                </p>
+              )}
+            </section>
+
+            {/* Правая колонка: профиль */}
+            {selected && <button aria-label="Закрыть" className="fixed inset-0 z-30 animate-fade bg-black/60 lg:hidden" onClick={() => setSelectedNick(null)} />}
+            <aside
+              className={`${
+                selected
+                  ? 'fixed inset-x-0 bottom-0 z-40 max-h-[88dvh] animate-sheet rounded-t-2xl border-t lg:static lg:z-auto lg:max-h-[calc(100dvh-5rem)] lg:animate-none lg:rounded-xl lg:border'
+                  : 'hidden lg:block lg:rounded-xl lg:border'
+              } overflow-hidden border-line bg-panel lg:sticky lg:top-6 lg:h-[calc(100dvh-5rem)] lg:min-h-[420px]`}
+            >
+              {selected ? (
+                <Profile
+                  key={selected.id}
+                  mod={selected}
+                  onClose={() => setSelectedNick(null)}
+                  onChange={changePosition}
+                  onDismiss={() => setDismissOpen(true)}
+                  notify={notify}
+                />
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center px-8 text-center">
+                  <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-raised text-soft">
+                    <ChevronRight size={20} />
+                  </div>
+                  <p className="font-medium">Выберите модератора</p>
+                  <p className="mt-1 text-sm text-muted">Здесь появятся контакты, должность и действия: повысить, понизить, снять.</p>
+                </div>
+              )}
+            </aside>
+          </div>
+        )}
       </div>
-      <ResultNotice notice={notice} onDismiss={() => setNotice(null)} />
+
+      {assignOpen && mods && (
+        <AssignModal
+          existing={mods}
+          onClose={() => setAssignOpen(false)}
+          notify={notify}
+          onDone={async (nick) => { await load(); setSelectedNick(nick); }}
+        />
+      )}
+      {dismissOpen && selected && (
+        <DismissModal
+          mod={selected}
+          onClose={() => setDismissOpen(false)}
+          notify={notify}
+          onDone={async () => { setSelectedNick(null); await load(); }}
+        />
+      )}
+      <Toasts toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

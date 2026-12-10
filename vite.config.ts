@@ -4,7 +4,7 @@ import { fileURLToPath, URL } from 'node:url';
 
 // https://vitejs.dev
 export default defineConfig({
-  base: '/scriptmdbyspecttate/',
+  base: './',
   plugins: [react()],
   resolve: {
     alias: {
