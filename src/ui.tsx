@@ -151,10 +151,10 @@ export function Modal({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center pb-[var(--vis-bottom,0px)] sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 animate-fade bg-black/70" onClick={onClose} />
       <div
-        className={`relative flex max-h-[92dvh] w-full ${width} animate-sheet flex-col overflow-hidden rounded-t-2xl border border-line bg-panel shadow-2xl sm:rounded-2xl`}
+        className={`relative flex max-h-[calc(92dvh-var(--vis-bottom,0px))] w-full ${width} animate-sheet flex-col overflow-hidden rounded-t-2xl border border-line bg-panel shadow-2xl sm:rounded-2xl`}
       >
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
           <div>
@@ -214,7 +214,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
 export function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: number) => void }) {
   return (
     <div
-      className="pointer-events-none fixed inset-x-3 bottom-3 z-[70] flex flex-col items-end gap-2 sm:inset-x-auto sm:bottom-5 sm:right-5"
+      className="pointer-events-none fixed inset-x-3 bottom-[calc(0.75rem+var(--vis-bottom,0px))] z-[70] flex flex-col items-end gap-2 sm:inset-x-auto sm:bottom-[calc(1.25rem+var(--vis-bottom,0px))] sm:right-5"
       aria-live="polite"
     >
       {toasts.map((t) => (
