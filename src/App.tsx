@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronRight, Copy, Plus, RefreshCw,
   Search, TriangleAlert, UserMinus, Users, X, WifiOff,
@@ -283,8 +283,8 @@ function Profile({ mod, onClose, onChange, onDismiss, notify }: {
   ].filter(([, v]) => !!v) as [string, string, boolean?][];
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-start gap-4 border-b border-line p-5">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-start gap-4 border-b border-line p-5">
         <Avatar nick={mod.nick_name} size={52} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-xl font-semibold tracking-tight">{mod.nick_name}</h2>
@@ -295,7 +295,7 @@ function Profile({ mod, onClose, onChange, onDismiss, notify }: {
         </button>
       </div>
 
-      <div className="flex-1 space-y-6 overflow-y-auto p-5">
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-5">
         <section>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-soft">Должность</h3>
           <Ladder current={mod.position} target={target} />
@@ -352,7 +352,7 @@ function Profile({ mod, onClose, onChange, onDismiss, notify }: {
         </section>
       </div>
 
-      <div className="border-t border-line p-4">
+      <div className="shrink-0 border-t border-line p-4">
         <Button variant="danger" onClick={onDismiss} className="w-full">
           <UserMinus size={16} />Снять с должности
         </Button>
@@ -363,12 +363,20 @@ function Profile({ mod, onClose, onChange, onDismiss, notify }: {
 
 /* ───────────────────────── Список ───────────────────────── */
 
-function RosterRow({ mod, active, onSelect }: { mod: Moderator; active: boolean; onSelect: () => void }) {
+function RosterRow({ mod, active, onSelect, delay, rowRef }: {
+  mod: Moderator;
+  active: boolean;
+  onSelect: () => void;
+  delay: number;
+  rowRef: (el: HTMLButtonElement | null) => void;
+}) {
   return (
     <button
+      ref={rowRef}
+      style={delay ? { animationDelay: `${delay}ms` } : undefined}
       onClick={onSelect}
       aria-current={active}
-      className={`grid w-full grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 text-left transition-colors md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_120px] ${FOCUS} focus-visible:ring-inset focus-visible:ring-offset-0 ${
+      className={`grid w-full animate-rise grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 text-left transition-colors md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_120px] ${FOCUS} focus-visible:ring-inset focus-visible:ring-offset-0 ${
         active ? 'bg-accent/[0.09] shadow-[inset_2px_0_0_rgb(var(--accent))]' : 'hover:bg-raised/70'
       }`}
     >
@@ -418,6 +426,51 @@ export default function App() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
   const toastId = useRef(0);
+
+  // Первые ~секунду после загрузки строки появляются «лесенкой», потом — без задержки.
+  const [intro, setIntro] = useState(true);
+  const loaded = mods !== null;
+  useEffect(() => {
+    if (!loaded) return;
+    const t = setTimeout(() => setIntro(false), 900);
+    return () => clearTimeout(t);
+  }, [loaded]);
+
+  // Плавное перемещение строк после повышения/понижения/снятия/назначения (приём FLIP).
+  const rowEls = useRef(new Map<string, HTMLElement>());
+  const flipFrom = useRef<{ tops: Map<string, number>; highlight?: string } | null>(null);
+
+  const snapshotRows = useCallback((highlight?: string) => {
+    const tops = new Map<string, number>();
+    rowEls.current.forEach((el, id) => tops.set(id, el.getBoundingClientRect().top));
+    flipFrom.current = { tops, highlight };
+  }, []);
+
+  useLayoutEffect(() => {
+    const from = flipFrom.current;
+    if (!from) return;
+    flipFrom.current = null;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    rowEls.current.forEach((el, id) => {
+      const oldTop = from.tops.get(id);
+      if (oldTop !== undefined) {
+        const dy = oldTop - el.getBoundingClientRect().top;
+        if (Math.abs(dy) >= 1) {
+          el.animate(
+            [{ transform: `translateY(${dy}px)` }, { transform: 'none' }],
+            { duration: 380, easing: 'cubic-bezier(.2,.7,.2,1)' },
+          );
+        }
+      }
+      if (id === from.highlight) {
+        el.animate(
+          [{ backgroundColor: 'rgba(232,176,74,0.28)' }, { backgroundColor: 'rgba(232,176,74,0)' }],
+          { duration: 1100, easing: 'ease-out' },
+        );
+      }
+    });
+  }, [mods]);
 
   const notify = useCallback((t: Omit<Toast, 'id'>) => {
     setToasts((p) => [...p.slice(-3), { ...t, id: ++toastId.current }]);
@@ -483,6 +536,7 @@ export default function App() {
       notify({ type: 'error', title: 'Не удалось изменить должность', message: (e as Error).message });
       return false;
     }
+    snapshotRows(mod.id);
     notify({
       type: 'success',
       title: dir === 1 ? 'Модератор повышен' : 'Модератор понижен',
@@ -617,8 +671,18 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="divide-y divide-line">
-                    {visible.map((m) => (
-                      <RosterRow key={m.id} mod={m} active={m.nick_name === selectedNick} onSelect={() => setSelectedNick(m.nick_name)} />
+                    {visible.map((m, i) => (
+                      <RosterRow
+                        key={m.id}
+                        mod={m}
+                        active={m.nick_name === selectedNick}
+                        onSelect={() => setSelectedNick(m.nick_name)}
+                        delay={intro ? Math.min(i, 14) * 35 : 0}
+                        rowRef={(el) => {
+                          if (el) rowEls.current.set(m.id, el);
+                          else rowEls.current.delete(m.id);
+                        }}
+                      />
                     ))}
                   </div>
                 )}
@@ -636,8 +700,8 @@ export default function App() {
             <aside
               className={`${
                 selected
-                  ? 'fixed inset-x-0 bottom-0 z-40 max-h-[88dvh] animate-sheet rounded-t-2xl border-t lg:static lg:z-auto lg:max-h-[calc(100dvh-5rem)] lg:animate-none lg:rounded-xl lg:border'
-                  : 'hidden lg:block lg:rounded-xl lg:border'
+                  ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[88dvh] flex-col animate-sheet rounded-t-2xl border-t lg:static lg:z-auto lg:max-h-[calc(100dvh-5rem)] lg:animate-none lg:rounded-xl lg:border'
+                  : 'hidden lg:flex lg:flex-col lg:rounded-xl lg:border'
               } overflow-hidden border-line bg-panel lg:sticky lg:top-6 lg:h-[calc(100dvh-5rem)] lg:min-h-[420px]`}
             >
               {selected ? (
@@ -650,7 +714,7 @@ export default function App() {
                   notify={notify}
                 />
               ) : (
-                <div className="flex h-full flex-col items-center justify-center px-8 text-center">
+                <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
                   <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-raised text-soft">
                     <ChevronRight size={20} />
                   </div>
@@ -668,7 +732,7 @@ export default function App() {
           existing={mods}
           onClose={() => setAssignOpen(false)}
           notify={notify}
-          onDone={async (nick) => { await load(); setSelectedNick(nick); }}
+          onDone={async (nick) => { snapshotRows(nick); await load(); setSelectedNick(nick); }}
         />
       )}
       {dismissOpen && selected && (
@@ -676,7 +740,7 @@ export default function App() {
           mod={selected}
           onClose={() => setDismissOpen(false)}
           notify={notify}
-          onDone={async () => { setSelectedNick(null); await load(); }}
+          onDone={async () => { setSelectedNick(null); snapshotRows(); await load(); }}
         />
       )}
       <Toasts toasts={toasts} onDismiss={dismissToast} />
