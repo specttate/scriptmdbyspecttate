@@ -169,7 +169,7 @@ export function Modal({
             <X size={18} />
           </button>
         </header>
-        <div className="overflow-y-auto">{children}</div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain">{children}</div>
       </div>
     </div>
   );
