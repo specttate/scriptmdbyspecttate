@@ -16,6 +16,7 @@ export default {
         soft: c('text-3'),
         accent: c('accent'),
         'accent-ink': c('accent-ink'),
+        lead: c('lead'),
         danger: c('danger'),
         ok: c('ok'),
       },

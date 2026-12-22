@@ -47,6 +47,9 @@ export function Field({
   mono,
   inputMode,
   autoFocus,
+  type = 'text',
+  max,
+  readOnly,
 }: {
   label: string;
   value: string;
@@ -58,6 +61,9 @@ export function Field({
   mono?: boolean;
   inputMode?: 'text' | 'numeric';
   autoFocus?: boolean;
+  type?: 'text' | 'date';
+  max?: string;
+  readOnly?: boolean;
 }) {
   const id = useId();
   return (
@@ -71,6 +77,9 @@ export function Field({
       </label>
       <input
         id={id}
+        type={type}
+        max={max}
+        readOnly={readOnly}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
@@ -93,7 +102,7 @@ export function Pips({ level, className = '' }: { level: number; className?: str
       {RANKS.map((r) => (
         <span
           key={r.level}
-          className={`h-3.5 w-[5px] rounded-[1.5px] ${r.level <= level ? 'bg-accent' : 'bg-line-strong/60'}`}
+          className={`h-3.5 w-[5px] rounded-[1.5px] ${r.level <= level ? (level >= 4 ? 'bg-lead' : 'bg-accent') : 'bg-line-strong/60'}`}
         />
       ))}
     </span>
@@ -104,7 +113,7 @@ export function RankTag({ level }: { level: number }) {
   return (
     <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
       <Pips level={level} />
-      <span className="text-sm text-content">{rankOf(level).label}</span>
+      <span className={`text-sm ${level >= 4 ? 'text-lead' : 'text-content'}`}>{rankOf(level).label}</span>
     </span>
   );
 }
