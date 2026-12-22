@@ -8,7 +8,7 @@ import {
   MAX_PROMOTE, RANKS, ageFrom, avatarHue, todayIso, copyText, formatDate, parseDate, plural, rankOf, tenure, type Moderator,
 } from './lib';
 import {
-  Avatar, Button, FOCUS, Field, INPUT, Modal, Pips, RankTag, Toasts, type Toast,
+  rankColor, Avatar, Button, FOCUS, Field, INPUT, Modal, Pips, RankTag, Toasts, type Toast,
 } from './ui';
 
 type SortKey = 'rank' | 'name' | 'date';
@@ -387,23 +387,22 @@ function RosterRow({ mod, active, onSelect, delay, rowRef }: {
   return (
     <button
       ref={rowRef}
-      style={delay ? { animationDelay: `${delay}ms` } : undefined}
       onClick={onSelect}
       aria-current={active}
-      className={`grid w-full animate-rise grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 text-left transition-colors md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_120px] ${FOCUS} focus-visible:ring-inset focus-visible:ring-offset-0 ${
-        active ? 'bg-accent/[0.14] shadow-[inset_3px_0_0_rgb(var(--accent))]' : 'hover:bg-raised/70'
-      }`}
+      className={`tile animate-rise ${mod.position >= 4 ? 'tile-lead' : ''} ${FOCUS}`}
+      style={{ '--c': rankColor(mod.position), animationDelay: `${delay}ms` } as React.CSSProperties}
     >
-      <span className="flex min-w-0 items-center gap-3">
-        <Avatar nick={mod.nick_name} />
-        <span className="min-w-0">
-          <span className="block truncate font-medium">{mod.nick_name}</span>
-          <span className="block truncate text-xs text-soft md:hidden">{rankOf(mod.position).label}</span>
+      <span className="flex items-center gap-3">
+        <Avatar nick={mod.nick_name} size={44} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-bold">{mod.nick_name}</span>
+          <span className="block truncate text-[13px]" style={{ color: 'rgb(var(--c))' }}>{rankOf(mod.position).label}</span>
         </span>
       </span>
-      <span className="hidden md:block"><RankTag level={mod.position} /></span>
-      <span className="hidden text-right text-[13px] text-soft md:block">{tenure(mod.created_at)}</span>
-      <span className="md:hidden"><Pips level={mod.position} /></span>
+      <span className="mt-4 flex items-center justify-between text-xs text-muted">
+        <span>В команде {tenure(mod.created_at)}</span>
+        <Pips level={mod.position} />
+      </span>
     </button>
   );
 }
@@ -428,7 +427,6 @@ export default function App() {
   const [mods, setMods] = useState<Moderator[] | null>(null);
   const [loadError, setLoadError] = useState<{ code?: string; message: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   const [query, setQuery] = useState('');
   const [rankFilter, setRankFilter] = useState(0);
@@ -507,7 +505,7 @@ export default function App() {
       }
       if (id === from.highlight) {
         el.animate(
-          [{ backgroundColor: 'rgba(232,176,74,0.28)' }, { backgroundColor: 'rgba(232,176,74,0)' }],
+          [{ backgroundColor: 'rgba(139,124,255,0.28)' }, { backgroundColor: 'rgba(139,124,255,0)' }],
           { duration: 1100, easing: 'ease-out' },
         );
       }
@@ -524,7 +522,6 @@ export default function App() {
     try {
       setMods(await gasApi.list());
       setLoadError(null);
-      setUpdatedAt(new Date());
     } catch (e) {
       const err = e as GasBridgeError;
       setLoadError({ code: err.code, message: err.message });
@@ -594,40 +591,6 @@ export default function App() {
   return (
     <div className="min-h-screen bg-app font-sans text-content">
       <div className="mx-auto flex min-h-screen max-w-[1240px] flex-col px-4 pb-10 pt-6 sm:px-6 lg:pt-10">
-        {/* Шапка */}
-        <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <svg width="48" height="52" viewBox="0 0 48 52" className="shrink-0" aria-hidden="true">
-              <path d="M24 2 45 10v16c0 12-9 20-21 24C12 46 3 38 3 26V10Z" className="fill-accent/15 stroke-accent" strokeWidth="2.5" strokeLinejoin="round" />
-              <path d="M15 33V24M24 33V18M33 33V13" className="stroke-accent" strokeWidth="5" strokeLinecap="round" />
-            </svg>
-            <div>
-            <h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[32px]">Команда модерации</h1>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted">
-              {mods ? (
-                <span>
-                  <span className="font-mono tabular-nums text-content">{total}</span>{' '}
-                  {plural(total, ['модератор', 'модератора', 'модераторов'])}
-                </span>
-              ) : <span>Загружаем список…</span>}
-              {updatedAt && (
-                <>
-                  <span className="text-line-strong">·</span>
-                  <span className="text-soft">обновлено {updatedAt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span>
-                </>
-              )}
-            </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" onClick={() => void load()} disabled={refreshing} aria-label="Обновить список" className="w-10 !px-0">
-              <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
-            </Button>
-            <Button variant="primary" onClick={() => setAssignOpen(true)} disabled={!mods}>
-              <Plus size={17} />Назначить
-            </Button>
-          </div>
-        </header>
 
         {loadError && !mods ? (
           <div className="mx-auto mt-10 max-w-md animate-rise rounded-2xl border border-line bg-panel p-8 text-center">
@@ -673,6 +636,14 @@ export default function App() {
                 >
                   {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
                 </select>
+                <div className="flex gap-2">
+                  <Button onClick={() => void load()} disabled={refreshing} aria-label="Обновить список" className="w-11 !px-0">
+                    <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
+                  </Button>
+                  <Button variant="primary" onClick={() => setAssignOpen(true)} disabled={!mods} className="flex-1">
+                    <Plus size={17} />Назначить
+                  </Button>
+                </div>
               </div>
 
               {/* Фильтр по должностям */}
@@ -699,12 +670,8 @@ export default function App() {
                 })}
               </div>
 
-              <div className="overflow-hidden rounded-xl border border-line bg-panel">
-                <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_120px] gap-4 border-b border-line px-4 py-2 text-xs font-medium uppercase tracking-[0.06em] text-soft md:grid">
-                  <span>Модератор</span><span>Должность</span><span className="text-right">В команде</span>
-                </div>
-
-                {!mods ? <Skeleton /> : visible.length === 0 ? (
+              {!mods ? <Skeleton /> : visible.length === 0 ? (
+                <div className="rounded-2xl border border-line bg-panel">
                   <div className="px-6 py-16 text-center">
                     <Users size={32} className="mx-auto mb-3 text-soft" />
                     <p className="font-medium">{filtersActive ? 'Никого не нашли' : 'В команде пока никого нет'}</p>
@@ -717,24 +684,32 @@ export default function App() {
                         : <Button variant="primary" onClick={() => setAssignOpen(true)}><Plus size={16} />Назначить</Button>}
                     </div>
                   </div>
-                ) : (
-                  <div className="divide-y divide-line">
-                    {visible.map((m, i) => (
-                      <RosterRow
-                        key={m.id}
-                        mod={m}
-                        active={m.nick_name === selectedNick}
-                        onSelect={() => setSelectedNick(m.nick_name)}
-                        delay={intro ? Math.min(i, 14) * 35 : 0}
-                        rowRef={(el) => {
-                          if (el) rowEls.current.set(m.id, el);
-                          else rowEls.current.delete(m.id);
-                        }}
-                      />
-                    ))}
+                </div>
+              ) : (
+                [
+                  { title: 'Руководство', list: visible.filter((m) => m.position >= 4) },
+                  { title: 'Модераторы', list: visible.filter((m) => m.position < 4) },
+                ].filter((g) => g.list.length).map((g) => (
+                  <div key={g.title} className="mb-6">
+                    <h2 className="mb-2.5 text-base font-bold">{g.title}</h2>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {g.list.map((m, i) => (
+                        <RosterRow
+                          key={m.id}
+                          mod={m}
+                          active={m.nick_name === selectedNick}
+                          onSelect={() => setSelectedNick(m.nick_name)}
+                          delay={intro ? Math.min(i, 14) * 35 : 0}
+                          rowRef={(el) => {
+                            if (el) rowEls.current.set(m.id, el);
+                            else rowEls.current.delete(m.id);
+                          }}
+                        />
+                      ))}
+                    </div>
                   </div>
-                )}
-              </div>
+                ))
+              )}
 
               {mods && visible.length > 0 && (
                 <p className="mt-3 px-1 text-xs text-soft">
