@@ -8,6 +8,7 @@ export interface GasModerator {
   discord: string;
   discord_id: string;
   age: string;
+  birth_date?: string;
   position: number;
   created_at: string;
   updated_at: string;
@@ -96,6 +97,7 @@ export const gasApi = {
     discordId: string;
     timezone: string;
     age: string;
+    birthDate: string;
   }) {
     return request<string>('assign', data);
   },

@@ -81,3 +81,16 @@ export async function copyText(text: string): Promise<boolean> {
     }
   }
 }
+
+/** Сегодняшняя дата по местному времени в формате ГГГГ-ММ-ДД. */
+export function todayIso(): string {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+/** Полных лет по дате рождения в формате ГГГГ-ММ-ДД. */
+export function ageFrom(birthDate: string): number {
+  const today = todayIso();
+  const years = Number(today.slice(0, 4)) - Number(birthDate.slice(0, 4));
+  return today.slice(5) < birthDate.slice(5) ? years - 1 : years;
+}

@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { gasApi, GasBridgeError } from './gas-api';
 import {
-  MAX_PROMOTE, RANKS, copyText, formatDate, parseDate, plural, rankOf, tenure, type Moderator,
+  MAX_PROMOTE, RANKS, ageFrom, avatarHue, todayIso, copyText, formatDate, parseDate, plural, rankOf, tenure, type Moderator,
 } from './lib';
 import {
   Avatar, Button, FOCUS, Field, INPUT, Modal, Pips, RankTag, Toasts, type Toast,
@@ -30,7 +30,7 @@ function AssignModal({
   notify: (t: Omit<Toast, 'id'>) => void;
 }) {
   const [f, setF] = useState({
-    nickName: '', discord: '', discordId: '', vk: '', forum: '', tg: '', timezone: '', age: '',
+    nickName: '', discord: '', discordId: '', vk: '', forum: '', tg: '', timezone: '', age: '', birthDate: '',
   });
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -45,7 +45,14 @@ function AssignModal({
   const idError = f.discordId.trim() && !/^\d{15,22}$/.test(f.discordId.trim())
     ? 'Discord ID — это 17–19 цифр' : null;
   const ageError = f.age.trim() && !/^\d{1,2}$/.test(f.age.trim()) ? 'Укажите возраст числом' : null;
-  const canSubmit = !!nick && !nickError && !idError && !ageError && !busy;
+  const today = todayIso();
+  const birthError = f.birthDate && (f.birthDate > today || ageFrom(f.birthDate) > 99)
+    ? 'Проверьте дату рождения' : null;
+  const canSubmit = !!nick && !nickError && !idError && !ageError && !birthError && !busy;
+  const setBirthDate = (v: string) => {
+    const years = v && v <= today ? ageFrom(v) : -1;
+    setF((p) => ({ ...p, birthDate: v, age: years >= 0 && years <= 99 ? String(years) : '' }));
+  };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -55,7 +62,7 @@ function AssignModal({
       await gasApi.assign({
         nickName: nick, vk: f.vk.trim(), forum: f.forum.trim(), tg: f.tg.trim(),
         discord: f.discord.trim(), discordId: f.discordId.trim(),
-        timezone: f.timezone.trim(), age: f.age.trim(),
+        timezone: f.timezone.trim(), age: f.age.trim(), birthDate: f.birthDate,
       });
     } catch (err) {
       const e2 = err as Error & { code?: string };
@@ -82,15 +89,18 @@ function AssignModal({
               <Field label="Discord ID" mono inputMode="numeric" value={f.discordId} onChange={set('discordId')} placeholder="18 цифр" error={idError} />
               <Field label="Telegram" value={f.tg} onChange={set('tg')} placeholder="@username" />
               <Field label="ВК" value={f.vk} onChange={set('vk')} placeholder="Ссылка или ID" />
-              <Field label="Форум" value={f.forum} onChange={set('forum')} placeholder="Ссылка или ID" />
+              <div className="sm:col-span-2">
+                <Field label="Форум" value={f.forum} onChange={set('forum')} placeholder="Ссылка или ID" />
+              </div>
             </div>
           </fieldset>
 
           <fieldset className="space-y-4">
             <legend className="mb-3 text-xs font-semibold uppercase tracking-[0.08em] text-soft">О человеке</legend>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Часовой пояс" value={f.timezone} onChange={set('timezone')} placeholder="МСК, МСК+2…" />
-              <Field label="Возраст" inputMode="numeric" value={f.age} onChange={set('age')} placeholder="18" error={ageError} />
+              <Field label="Возраст" inputMode="numeric" value={f.age} onChange={set('age')} placeholder="18" error={ageError} readOnly={!!f.birthDate} />
+              <Field label="Дата рождения" type="date" max={today} value={f.birthDate} onChange={setBirthDate} error={birthError} />
             </div>
           </fieldset>
         </div>
@@ -219,7 +229,7 @@ function ContactRow({ label, value, mono, notify }: {
       <button
         onClick={copy}
         aria-label={`Скопировать: ${label}`}
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-soft transition-colors hover:bg-raised hover:text-content ${FOCUS}`}
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-soft sm:h-8 sm:w-8 transition-colors hover:bg-raised hover:text-content ${FOCUS}`}
       >
         {done ? <Check size={14} className="text-ok" /> : <Copy size={14} />}
       </button>
@@ -243,8 +253,8 @@ function Ladder({ current, target }: { current: number; target: number | null })
           >
             <span className="w-4 text-center font-mono text-xs tabular-nums">{r.level}</span>
             <span className="flex-1">{r.label}</span>
-            {isCurrent && <span className="text-[11px] uppercase tracking-wider text-muted">сейчас</span>}
-            {isTarget && <span className="text-[11px] uppercase tracking-wider text-accent">будет</span>}
+            {isCurrent && <span className="text-xs text-muted">сейчас</span>}
+            {isTarget && <span className="text-xs text-accent">будет</span>}
           </li>
         );
       })}
@@ -284,8 +294,11 @@ function Profile({ mod, onClose, onChange, onDismiss, notify }: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-start gap-4 border-b border-line p-5">
-        <Avatar nick={mod.nick_name} size={52} />
+      <div
+        className="flex shrink-0 items-start gap-4 border-b border-t-4 border-b-line p-5"
+        style={{ borderTopColor: `hsl(${avatarHue(mod.nick_name)} 45% 55%)` }}
+      >
+        <Avatar nick={mod.nick_name} size={64} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-xl font-semibold tracking-tight">{mod.nick_name}</h2>
           <div className="mt-1"><RankTag level={mod.position} /></div>
@@ -342,9 +355,10 @@ function Profile({ mod, onClose, onChange, onDismiss, notify }: {
               ['В команде', `${tenure(mod.created_at)} · с ${formatDate(mod.created_at)}`],
               ['Часовой пояс', mod.timezone],
               ['Возраст', mod.age],
+              ['Дата рождения', mod.birth_date ? formatDate(mod.birth_date) : ''],
             ].filter(([, v]) => v).map(([k, v]) => (
               <div key={k} className="flex gap-3 py-2">
-                <dt className="w-[88px] shrink-0 text-[13px] text-soft">{k}</dt>
+                <dt className="w-[108px] shrink-0 text-[13px] text-soft">{k}</dt>
                 <dd className="min-w-0 flex-1">{v}</dd>
               </div>
             ))}
@@ -377,7 +391,7 @@ function RosterRow({ mod, active, onSelect, delay, rowRef }: {
       onClick={onSelect}
       aria-current={active}
       className={`grid w-full animate-rise grid-cols-[1fr_auto] items-center gap-4 px-4 py-3 text-left transition-colors md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_120px] ${FOCUS} focus-visible:ring-inset focus-visible:ring-offset-0 ${
-        active ? 'bg-accent/[0.09] shadow-[inset_2px_0_0_rgb(var(--accent))]' : 'hover:bg-raised/70'
+        active ? 'bg-accent/[0.14] shadow-[inset_3px_0_0_rgb(var(--accent))]' : 'hover:bg-raised/70'
       }`}
     >
       <span className="flex min-w-0 items-center gap-3">
@@ -582,7 +596,12 @@ export default function App() {
       <div className="mx-auto flex min-h-screen max-w-[1240px] flex-col px-4 pb-10 pt-6 sm:px-6 lg:pt-10">
         {/* Шапка */}
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-          <div>
+          <div className="flex items-center gap-4">
+            <svg width="48" height="52" viewBox="0 0 48 52" className="shrink-0" aria-hidden="true">
+              <path d="M24 2 45 10v16c0 12-9 20-21 24C12 46 3 38 3 26V10Z" className="fill-accent/15 stroke-accent" strokeWidth="2.5" strokeLinejoin="round" />
+              <path d="M15 33V24M24 33V18M33 33V13" className="stroke-accent" strokeWidth="5" strokeLinecap="round" />
+            </svg>
+            <div>
             <h1 className="text-[28px] font-semibold leading-tight tracking-tight sm:text-[32px]">Команда модерации</h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted">
               {mods ? (
@@ -598,6 +617,7 @@ export default function App() {
                 </>
               )}
             </p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <Button variant="secondary" onClick={() => void load()} disabled={refreshing} aria-label="Обновить список" className="w-10 !px-0">
