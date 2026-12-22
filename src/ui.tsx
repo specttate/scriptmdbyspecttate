@@ -96,13 +96,19 @@ export function Field({
 
 /* ── Rank visuals ── */
 
+/** Цвет должности в формате «R G B»: у руководства свой у каждой, остальные спокойные. */
+export function rankColor(level: number): string {
+  return level >= 6 ? '255 196 77' : level === 5 ? '192 148 255' : level === 4 ? '92 200 255' : '150 162 184';
+}
+
 export function Pips({ level, className = '' }: { level: number; className?: string }) {
   return (
     <span className={`inline-flex items-center gap-[3px] ${className}`} aria-hidden="true">
       {RANKS.map((r) => (
         <span
           key={r.level}
-          className={`h-3.5 w-[5px] rounded-[1.5px] ${r.level <= level ? (level >= 4 ? 'bg-lead' : 'bg-accent') : 'bg-line-strong/60'}`}
+          className={`h-3.5 w-[5px] rounded-[1.5px] ${r.level <= level ? '' : 'bg-line-strong/60'}`}
+          style={r.level <= level ? { background: `rgb(${rankColor(level)})` } : undefined}
         />
       ))}
     </span>
@@ -113,7 +119,7 @@ export function RankTag({ level }: { level: number }) {
   return (
     <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
       <Pips level={level} />
-      <span className={`text-sm ${level >= 4 ? 'text-lead' : 'text-content'}`}>{rankOf(level).label}</span>
+      <span className="text-sm" style={level >= 4 ? { color: `rgb(${rankColor(level)})` } : undefined}>{rankOf(level).label}</span>
     </span>
   );
 }
