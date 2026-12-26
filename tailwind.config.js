@@ -21,7 +21,7 @@ export default {
         ok: c('ok'),
       },
       fontFamily: {
-        sans: ['Manrope', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        sans: ['"JetBrains Mono"', 'ui-monospace', 'Menlo', 'monospace'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       keyframes: {

@@ -6,19 +6,19 @@
   :root {
     color-scheme: dark;
     font-synthesis: none;
-    --bg: 9 10 20;
-    --surface: 22 24 44;
-    --raised: 37 40 68;
-    --line: 55 59 92;
-    --line-strong: 88 93 138;
-    --text: 238 240 255;
-    --text-2: 174 178 208;
-    --text-3: 138 143 178;
-    --accent: 160 148 255;
-    --lead: 134 180 236;
-    --accent-ink: 14 10 40;
-    --danger: 227 105 94;
-    --ok: 118 196 142;
+    --bg: 26 27 38;
+    --surface: 31 35 53;
+    --raised: 41 46 66;
+    --line: 59 66 97;
+    --line-strong: 86 95 137;
+    --text: 192 202 245;
+    --text-2: 169 177 214;
+    --text-3: 130 139 184;
+    --accent: 158 206 106;
+    --lead: 122 162 247;
+    --accent-ink: 26 27 38;
+    --danger: 247 118 142;
+    --ok: 115 218 202;
   }
 
   html {
@@ -28,8 +28,8 @@
   body {
     margin: 0;
     min-width: 320px;
-    font-family: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
-    font-size: 15px;
+    font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+    font-size: 14px;
     line-height: 1.5;
     background: rgb(var(--bg));
     color: rgb(var(--text));
@@ -59,41 +59,37 @@
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
   background: rgb(var(--line-strong) / 0.7);
-  border-radius: 6px;
+  border-radius: 0;
   border: 2px solid rgb(var(--bg));
 }
 ::-webkit-scrollbar-thumb:hover { background: rgb(var(--text-3)); }
 
+/* Стиль Omarchy: терминал, Tokyo Night, прямые углы */
+html { scroll-behavior: smooth; }
+*, *::before, *::after { border-radius: 0 !important; }
 body { background: transparent; }
 #root > div { background: transparent; }
 body::before {
   content: "";
   position: fixed;
-  inset: -30%;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(circle at 25% 30%, rgb(124 92 255 / .30), transparent 32%),
-    radial-gradient(circle at 75% 28%, rgb(0 200 220 / .20), transparent 30%),
-    radial-gradient(circle at 60% 75%, rgb(230 80 180 / .18), transparent 32%);
-  animation: aurora 18s ease-in-out infinite alternate;
+    linear-gradient(rgb(var(--line) / .22) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, rgb(var(--line) / .22) 1px, transparent 1px) 0 0 / 24px 24px;
 }
-@keyframes aurora {
-  0%   { transform: translate(0, 0) rotate(0deg) scale(1); filter: hue-rotate(0deg); }
-  50%  { transform: translate(5%, -4%) rotate(12deg) scale(1.1); filter: hue-rotate(35deg); }
-  100% { transform: translate(-5%, 4%) rotate(-10deg) scale(1.04); filter: hue-rotate(-30deg); }
-}
-.bg-panel {
-  background-color: rgb(var(--surface) / .62);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-}
+h1, h2 { letter-spacing: -0.02em; }
+h2::before { content: "# "; color: rgb(var(--accent)); }
+.bg-panel { background-color: rgb(var(--surface) / .94); }
 .tile {
-  display: block; width: 100%; text-align: left; padding: 1rem; border-radius: 1.25rem;
-  border: 1px solid rgb(255 255 255 / .08);
-  background: rgb(var(--surface) / .55);
-  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
-  transition: border-color .2s, background-color .2s;
+  display: block; width: 100%; text-align: left; padding: 1rem;
+  border: 1px solid rgb(var(--line));
+  background: rgb(var(--surface) / .94);
+  transition: border-color .15s, box-shadow .15s;
 }
-.tile-lead { border-color: rgb(var(--c) / .4); }
-.tile:hover, .tile[aria-current="true"] { border-color: rgb(var(--c) / .9); background: rgb(var(--raised) / .7); }
+.tile-lead { border-color: rgb(var(--c) / .55); }
+.tile:hover, .tile[aria-current="true"] {
+  border-color: rgb(var(--c));
+  box-shadow: 4px 4px 0 rgb(var(--c) / .35);
+}

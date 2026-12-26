@@ -102,6 +102,10 @@ export const gasApi = {
     return request<string>('assign', data);
   },
 
+  bi<T>(action: string, data: object = {}) {
+    return request<T>(action, data as Record<string, unknown>);
+  },
+
   update(data: {
     originalNick: string;
     nickName: string;
