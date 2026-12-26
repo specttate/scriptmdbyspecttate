@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { gasApi, GasBridgeError } from './gas-api';
 import {
-  MAX_PROMOTE, RANKS, avatarHue, copyText, formatDate, parseDate, plural, rankOf, tenure, type Moderator,
+  MAX_PROMOTE, RANKS, todayIso, ageFrom, avatarHue, copyText, formatDate, parseDate, plural, rankOf, tenure, type Moderator,
 } from './lib';
 import {
   rankColor, Avatar, Button, FOCUS, Field, INPUT, Modal, Pips, RankTag, Toasts, type Toast,
@@ -21,6 +21,13 @@ const SORTS: { key: SortKey; label: string }[] = [
 
 /* ───────────────────────── Назначение ───────────────────────── */
 
+// В таблице возраст записан как «18 | 04.05.2008».
+const toRu = (iso: string) => iso.split('-').reverse().join('.');
+const toIso = (ru: string) => {
+  const m = ru.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+};
+
 function AssignModal({
   existing, onClose, onDone, notify,
 }: {
@@ -30,7 +37,7 @@ function AssignModal({
   notify: (t: Omit<Toast, 'id'>) => void;
 }) {
   const [f, setF] = useState({
-    nickName: '', discord: '', discordId: '', vk: '', forum: '', tg: '', timezone: '', age: '', year: '',
+    nickName: '', discord: '', discordId: '', vk: '', forum: '', tg: '', timezone: '', age: '', birth: '',
   });
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -45,11 +52,15 @@ function AssignModal({
   const idError = f.discordId.trim() && !/^\d{15,22}$/.test(f.discordId.trim())
     ? 'Discord ID — это 17–19 цифр' : null;
   const age = f.age.trim();
-  const year = f.year.trim();
   const ageError = age && !/^\d{1,2}$/.test(age) ? 'Укажите возраст числом'
-    : year && !age ? 'Укажите и возраст' : null;
-  const yearError = year && !/^(19|20)\d{2}$/.test(year) ? 'Год из 4 цифр' : null;
-  const canSubmit = !!nick && !nickError && !idError && !ageError && !yearError && !busy;
+    : f.birth && !age ? 'Укажите и возраст' : null;
+  const today = todayIso();
+  const setBirth = (v: string) => {
+    const years = v && v <= today ? ageFrom(v) : -1;
+    setF((p) => ({ ...p, birth: v, age: years >= 0 && years <= 99 ? String(years) : p.age }));
+  };
+  const birthError = f.birth && (f.birth > today || ageFrom(f.birth) > 99) ? 'Проверьте дату рождения' : null;
+  const canSubmit = !!nick && !nickError && !idError && !ageError && !birthError && !busy;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -59,7 +70,7 @@ function AssignModal({
       await gasApi.assign({
         nickName: nick, vk: f.vk.trim(), forum: f.forum.trim(), tg: f.tg.trim(),
         discord: f.discord.trim(), discordId: f.discordId.trim(),
-        timezone: f.timezone.trim(), age: year ? `${age} | ${year}` : age, birthDate: '',
+        timezone: f.timezone.trim(), age: f.birth ? `${age} | ${toRu(f.birth)}` : age, birthDate: f.birth,
       });
     } catch (err) {
       const e2 = err as Error & { code?: string };
@@ -97,7 +108,7 @@ function AssignModal({
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Часовой пояс" value={f.timezone} onChange={set('timezone')} placeholder="МСК, МСК+2…" />
               <Field label="Возраст" inputMode="numeric" value={f.age} onChange={set('age')} placeholder="17" error={ageError} />
-              <Field label="Год рождения" inputMode="numeric" value={f.year} onChange={set('year')} placeholder="2000" error={yearError} />
+              <Field label="Дата рождения" type="date" max={today} value={f.birth} onChange={setBirth} error={birthError} />
             </div>
           </fieldset>
         </div>
@@ -128,7 +139,7 @@ function EditModal({
     nickName: mod.nick_name, discord: mod.discord, discordId: mod.discord_id,
     vk: mod.vk === 'VK' ? '' : mod.vk, forum: mod.forum === 'Forum' ? '' : mod.forum,
     tg: mod.tg, timezone: mod.timezone,
-    age: mod.age.split('|')[0].trim(), year: (mod.age.split('|')[1] ?? '').trim(),
+    age: mod.age.split('|')[0].trim(), birth: toIso((mod.age.split('|')[1] ?? '').trim()),
   });
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (v: string) => setF((p) => ({ ...p, [k]: v }));
@@ -140,15 +151,22 @@ function EditModal({
   // Старое некорректное значение не мешает править другие поля.
   const idError = id && id !== mod.discord_id && !/^\d{15,22}$/.test(id) ? 'Discord ID — это 17–19 цифр' : null;
   const age = f.age.trim();
-  const year = f.year.trim();
-  // Нетронутое значение сохраняется как есть, даже если записано иначе.
-  const [oldAge, oldYear = ''] = mod.age.split('|').map((v) => v.trim());
-  const ageChanged = age !== oldAge || year !== oldYear;
+  // Нетронутое значение сохраняется как есть, даже если записано иначе (например, только год).
+  const [oldAge, oldSecond = ''] = mod.age.split('|').map((v) => v.trim());
+  const oldBirth = toIso(oldSecond);
+  const ageChanged = age !== oldAge || f.birth !== oldBirth;
+  const second = f.birth ? toRu(f.birth) : oldBirth ? '' : oldSecond;
   const ageError = !ageChanged ? null
     : age && !/^\d{1,2}$/.test(age) ? 'Укажите возраст числом'
-    : year && !age ? 'Укажите и возраст' : null;
-  const yearError = ageChanged && year && !/^(19|20)\d{2}$/.test(year) ? 'Год из 4 цифр' : null;
-  const canSubmit = !!nick && !nickError && !idError && !ageError && !yearError && !busy;
+    : second && !age ? 'Укажите и возраст' : null;
+  const today = todayIso();
+  const setBirth = (v: string) => {
+    const years = v && v <= today ? ageFrom(v) : -1;
+    setF((p) => ({ ...p, birth: v, age: years >= 0 && years <= 99 ? String(years) : p.age }));
+  };
+  const birthError = f.birth && f.birth !== oldBirth && (f.birth > today || ageFrom(f.birth) > 99)
+    ? 'Проверьте дату рождения' : null;
+  const canSubmit = !!nick && !nickError && !idError && !ageError && !birthError && !busy;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -156,7 +174,7 @@ function EditModal({
     setBusy(true);
     try {
       const { discord, discordId, vk, forum, tg, timezone } = f;
-      const joined = ageChanged ? (year ? `${age} | ${year}` : age) : mod.age;
+      const joined = ageChanged ? (second ? `${age} | ${second}` : age) : mod.age;
       await gasApi.update({ discord, discordId, vk, forum, tg, timezone, age: joined, nickName: nick, originalNick: mod.nick_name });
     } catch (err) {
       notify({ type: 'error', title: 'Не удалось сохранить', message: (err as Error).message });
@@ -180,7 +198,7 @@ function EditModal({
           <Field label="Форум" value={f.forum} onChange={set('forum')} />
           <Field label="Часовой пояс" value={f.timezone} onChange={set('timezone')} />
           <Field label="Возраст" inputMode="numeric" value={f.age} onChange={set('age')} error={ageError} />
-          <Field label="Год рождения" inputMode="numeric" value={f.year} onChange={set('year')} error={yearError} />
+          <Field label="Дата рождения" type="date" max={today} value={f.birth} onChange={setBirth} error={birthError} />
         </div>
         <footer className="flex items-center justify-end gap-2 border-t border-line bg-app/40 px-5 py-4 sm:px-6">
           <Button variant="ghost" onClick={onClose}>Отмена</Button>
