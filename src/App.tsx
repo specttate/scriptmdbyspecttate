@@ -659,10 +659,14 @@ export default function App() {
     );
     const byName = (a: Moderator, b: Moderator) => a.nick_name.localeCompare(b.nick_name, 'ru');
     const time = (m: Moderator) => parseDate(m.created_at)?.getTime() ?? 0;
+    // Повышений ещё не было — должность получена в день назначения.
+    const since = (m: Moderator) => parseDate(m.updated_at)?.getTime() ?? time(m);
     return [...list].sort((a, b) =>
       sort === 'name' ? byName(a, b)
       : sort === 'date' ? time(b) - time(a) || byName(a, b)
-      : b.position - a.position || byName(a, b));
+      : b.position - a.position
+        // внутри должности: кто раньше получил её, тот выше; без даты в конце
+        || (since(a) || Infinity) - (since(b) || Infinity) || byName(a, b));
   }, [mods, query, rankFilter, sort]);
 
   const selected = mods?.find((m) => m.nick_name === selectedNick) ?? null;
