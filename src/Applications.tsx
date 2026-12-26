@@ -1,0 +1,82 @@
+import { useCallback, useEffect, useState } from 'react';
+import { gasApi } from './gas-api';
+import { Button, Field, Modal } from './ui';
+
+type Item = {
+  row: number; status: 'new' | 'review'; time: string; name: string; discordId: string; nick: string;
+  vk: string; forum: string; tg: string; answers: [string, string][]; previous: number;
+};
+
+export default function Applications() {
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [rejecting, setRejecting] = useState<Item | null>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try { setItems(await gasApi.bi<Item[]>('app-list')); setError(''); }
+    catch (e) { setError((e as Error).message); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  async function decide(a: Item, verdict: 'approve' | 'review' | 'reject') {
+    setBusy(true); setError('');
+    try {
+      await gasApi.bi('app-decide', { row: a.row, time: a.time, discordId: a.discordId, verdict, reason });
+      setRejecting(null);
+      await load();
+    } catch (e) { setError((e as Error).message); }
+    setBusy(false);
+  }
+  const link = (label: string, url: string) =>
+    /^https?:\/\//i.test(url)
+      ? <a className="text-lead underline" href={url} target="_blank" rel="noreferrer">{label}</a>
+      : <span>{label}: {url || '—'}</span>;
+  const alert = error && <p role="alert" className="px-5 py-2 text-sm text-danger">{error}</p>;
+
+  return (
+    <main className="mx-auto h-full max-w-3xl overflow-y-auto p-4 pb-24">
+      <header className="mb-4 flex items-center gap-2">
+        <h1 className="mr-auto text-xl font-bold">
+          Заявки{items && ` · новых ${items.filter((a) => a.status === 'new').length}`}
+        </h1>
+        <Button disabled={busy} onClick={() => void load()}>Обновить</Button>
+      </header>
+      {!rejecting && alert}
+      {!items && !error && <p>Загрузка…</p>}
+      {items?.length === 0 && <p>Новых заявок нет.</p>}
+      {items?.map((a) => (
+        <article key={a.row} className={`mb-3 border bg-panel p-3 ${a.status === 'review' ? 'border-[#ff9900]' : 'border-line'}`}>
+          <p className={`text-xs font-bold ${a.status === 'review' ? 'text-[#ff9900]' : 'text-accent'}`}>
+            {a.status === 'review' ? 'НА РАССМОТРЕНИИ' : 'НОВАЯ'} · {a.time}
+          </p>
+          <p className="font-bold">{a.nick || 'Без ника'}</p>
+          <p className="text-sm text-muted">{a.name} · Discord ID {a.discordId || '—'} · TG {a.tg || '—'}</p>
+          {a.previous > 0 && <p className="text-sm text-[#e0af68]">Подавал раньше: {a.previous}</p>}
+          <p className="flex flex-wrap gap-3 text-sm">{link('ВК', a.vk)}{link('Форум', a.forum)}</p>
+          <details className="my-2 text-sm">
+            <summary className="cursor-pointer">Ответы</summary>
+            {a.answers.map(([q, v]) => <p key={q} className="mt-2"><span className="text-soft">{q}</span><br />{v}</p>)}
+          </details>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="up" disabled={busy} onClick={() => {
+              if (window.confirm(`Одобрить заявку ${a.nick}?`)) void decide(a, 'approve');
+            }}>Одобрить</Button>
+            {a.status === 'new' && <Button variant="down" disabled={busy} onClick={() => void decide(a, 'review')}>На рассмотрение</Button>}
+            <Button variant="danger" disabled={busy} onClick={() => { setReason(''); setError(''); setRejecting(a); }}>Отказать</Button>
+          </div>
+        </article>
+      ))}
+      {rejecting && (
+        <Modal title="Отказ" subtitle={rejecting.nick} onClose={() => setRejecting(null)}>
+          <div className="grid gap-4 p-5">
+            <Field label="Причина" value={reason} onChange={setReason} />
+            <Button variant="danger" disabled={busy || !reason.trim()} onClick={() => void decide(rejecting, 'reject')}>Отказать</Button>
+          </div>
+          {alert}
+        </Modal>
+      )}
+    </main>
+  );
+}

@@ -88,8 +88,7 @@ h2::before { content: "# "; color: rgb(var(--accent)); }
   background: rgb(var(--surface) / .94);
   transition: border-color .15s, box-shadow .15s;
 }
-.tile-lead { border-color: rgb(var(--c) / .55); }
 .tile:hover, .tile[aria-current="true"] {
-  border-color: rgb(var(--c));
-  box-shadow: 4px 4px 0 rgb(var(--c) / .35);
+  border-color: rgb(var(--line-strong));
+  background: rgb(var(--raised));
 }

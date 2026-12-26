@@ -424,10 +424,10 @@ function Profile({ mod, onClose, onChange, onEdit, onDismiss, notify }: {
             </div>
           ) : (
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <Button onClick={() => setPending(1)} disabled={!canUp} title={canUp ? undefined : 'Выше этой должности повысить нельзя'}>
+              <Button variant="up" onClick={() => setPending(1)} disabled={!canUp} title={canUp ? undefined : 'Выше этой должности повысить нельзя'}>
                 <ArrowUp size={15} />Повысить
               </Button>
-              <Button onClick={() => setPending(-1)} disabled={!canDown} title={canDown ? undefined : 'Это минимальная должность'}>
+              <Button variant="down" onClick={() => setPending(-1)} disabled={!canDown} title={canDown ? undefined : 'Это минимальная должность'}>
                 <ArrowDown size={15} />Понизить
               </Button>
             </div>
@@ -487,7 +487,7 @@ function RosterRow({ mod, active, onSelect, delay, rowRef }: {
       ref={rowRef}
       onClick={onSelect}
       aria-current={active}
-      className={`tile animate-rise ${mod.position >= 4 ? 'tile-lead' : ''} ${FOCUS}`}
+      className={`tile animate-rise ${FOCUS}`}
       style={{ '--c': rankColor(mod.position), animationDelay: `${delay}ms` } as React.CSSProperties}
     >
       <span className="flex items-center gap-3">
