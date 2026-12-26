@@ -10,11 +10,13 @@ export const INPUT =
 
 /* ── Button ── */
 
-type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
+type Variant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'up' | 'down';
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-accent text-accent-ink hover:bg-accent/90 border border-transparent',
-  secondary: 'border border-line bg-raised text-content hover:border-line-strong',
+  secondary: 'border border-lead/50 bg-lead/10 text-lead hover:bg-lead/20',
+  up: 'border border-ok/50 bg-ok/10 text-ok hover:bg-ok/20',
+  down: 'border border-[#e0af68]/50 bg-[#e0af68]/10 text-[#e0af68] hover:bg-[#e0af68]/20',
   danger: 'border border-danger/40 bg-danger/10 text-danger hover:bg-danger/20',
   ghost: 'border border-transparent text-muted hover:bg-raised hover:text-content',
 };
