@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { gasApi, GasBridgeError } from './gas-api';
 import {
-  MAX_PROMOTE, RANKS, ageFrom, avatarHue, todayIso, copyText, formatDate, parseDate, plural, rankOf, tenure, type Moderator,
+  MAX_PROMOTE, RANKS, avatarHue, copyText, formatDate, parseDate, plural, rankOf, tenure, type Moderator,
 } from './lib';
 import {
   rankColor, Avatar, Button, FOCUS, Field, INPUT, Modal, Pips, RankTag, Toasts, type Toast,
@@ -30,7 +30,7 @@ function AssignModal({
   notify: (t: Omit<Toast, 'id'>) => void;
 }) {
   const [f, setF] = useState({
-    nickName: '', discord: '', discordId: '', vk: '', forum: '', tg: '', timezone: '', age: '', birthDate: '',
+    nickName: '', discord: '', discordId: '', vk: '', forum: '', tg: '', timezone: '', age: '', year: '',
   });
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -44,15 +44,12 @@ function AssignModal({
   const nickError = serverError ?? (taken ? 'Модератор с таким ником уже есть в команде' : null);
   const idError = f.discordId.trim() && !/^\d{15,22}$/.test(f.discordId.trim())
     ? 'Discord ID — это 17–19 цифр' : null;
-  const ageError = f.age.trim() && !/^\d{1,2}$/.test(f.age.trim()) ? 'Укажите возраст числом' : null;
-  const today = todayIso();
-  const birthError = f.birthDate && (f.birthDate > today || ageFrom(f.birthDate) > 99)
-    ? 'Проверьте дату рождения' : null;
-  const canSubmit = !!nick && !nickError && !idError && !ageError && !birthError && !busy;
-  const setBirthDate = (v: string) => {
-    const years = v && v <= today ? ageFrom(v) : -1;
-    setF((p) => ({ ...p, birthDate: v, age: years >= 0 && years <= 99 ? String(years) : '' }));
-  };
+  const age = f.age.trim();
+  const year = f.year.trim();
+  const ageError = age && !/^\d{1,2}$/.test(age) ? 'Укажите возраст числом'
+    : year && !age ? 'Укажите и возраст' : null;
+  const yearError = year && !/^(19|20)\d{2}$/.test(year) ? 'Год из 4 цифр' : null;
+  const canSubmit = !!nick && !nickError && !idError && !ageError && !yearError && !busy;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -62,7 +59,7 @@ function AssignModal({
       await gasApi.assign({
         nickName: nick, vk: f.vk.trim(), forum: f.forum.trim(), tg: f.tg.trim(),
         discord: f.discord.trim(), discordId: f.discordId.trim(),
-        timezone: f.timezone.trim(), age: f.age.trim(), birthDate: f.birthDate,
+        timezone: f.timezone.trim(), age: year ? `${age} | ${year}` : age, birthDate: '',
       });
     } catch (err) {
       const e2 = err as Error & { code?: string };
@@ -99,8 +96,8 @@ function AssignModal({
             <legend className="mb-3 text-xs font-semibold uppercase tracking-[0.08em] text-soft">О человеке</legend>
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Часовой пояс" value={f.timezone} onChange={set('timezone')} placeholder="МСК, МСК+2…" />
-              <Field label="Возраст" inputMode="numeric" value={f.age} onChange={set('age')} placeholder="18" error={ageError} readOnly={!!f.birthDate} />
-              <Field label="Дата рождения" type="date" max={today} value={f.birthDate} onChange={setBirthDate} error={birthError} />
+              <Field label="Возраст" inputMode="numeric" value={f.age} onChange={set('age')} placeholder="17" error={ageError} />
+              <Field label="Год рождения" inputMode="numeric" value={f.year} onChange={set('year')} placeholder="2000" error={yearError} />
             </div>
           </fieldset>
         </div>
@@ -130,7 +127,8 @@ function EditModal({
   const [f, setF] = useState({
     nickName: mod.nick_name, discord: mod.discord, discordId: mod.discord_id,
     vk: mod.vk === 'VK' ? '' : mod.vk, forum: mod.forum === 'Forum' ? '' : mod.forum,
-    tg: mod.tg, timezone: mod.timezone, age: mod.age,
+    tg: mod.tg, timezone: mod.timezone,
+    age: mod.age.split('|')[0].trim(), year: (mod.age.split('|')[1] ?? '').trim(),
   });
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (v: string) => setF((p) => ({ ...p, [k]: v }));
@@ -141,15 +139,25 @@ function EditModal({
   const id = f.discordId.trim();
   // Старое некорректное значение не мешает править другие поля.
   const idError = id && id !== mod.discord_id && !/^\d{15,22}$/.test(id) ? 'Discord ID — это 17–19 цифр' : null;
-  const ageError = f.age.trim() && !/^\d{1,2}$/.test(f.age.trim()) ? 'Укажите возраст числом' : null;
-  const canSubmit = !!nick && !nickError && !idError && !ageError && !busy;
+  const age = f.age.trim();
+  const year = f.year.trim();
+  // Нетронутое значение сохраняется как есть, даже если записано иначе.
+  const [oldAge, oldYear = ''] = mod.age.split('|').map((v) => v.trim());
+  const ageChanged = age !== oldAge || year !== oldYear;
+  const ageError = !ageChanged ? null
+    : age && !/^\d{1,2}$/.test(age) ? 'Укажите возраст числом'
+    : year && !age ? 'Укажите и возраст' : null;
+  const yearError = ageChanged && year && !/^(19|20)\d{2}$/.test(year) ? 'Год из 4 цифр' : null;
+  const canSubmit = !!nick && !nickError && !idError && !ageError && !yearError && !busy;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
     setBusy(true);
     try {
-      await gasApi.update({ ...f, nickName: nick, originalNick: mod.nick_name });
+      const { discord, discordId, vk, forum, tg, timezone } = f;
+      const joined = ageChanged ? (year ? `${age} | ${year}` : age) : mod.age;
+      await gasApi.update({ discord, discordId, vk, forum, tg, timezone, age: joined, nickName: nick, originalNick: mod.nick_name });
     } catch (err) {
       notify({ type: 'error', title: 'Не удалось сохранить', message: (err as Error).message });
       setBusy(false);
@@ -172,6 +180,7 @@ function EditModal({
           <Field label="Форум" value={f.forum} onChange={set('forum')} />
           <Field label="Часовой пояс" value={f.timezone} onChange={set('timezone')} />
           <Field label="Возраст" inputMode="numeric" value={f.age} onChange={set('age')} error={ageError} />
+          <Field label="Год рождения" inputMode="numeric" value={f.year} onChange={set('year')} error={yearError} />
         </div>
         <footer className="flex items-center justify-end gap-2 border-t border-line bg-app/40 px-5 py-4 sm:px-6">
           <Button variant="ghost" onClick={onClose}>Отмена</Button>
