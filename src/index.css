@@ -80,8 +80,18 @@ body::before {
     linear-gradient(90deg, rgb(var(--line) / .22) 1px, transparent 1px) 0 0 / 24px 24px;
 }
 h1, h2 { letter-spacing: -0.02em; }
-h2::before { content: "# "; color: rgb(var(--accent)); }
-.bg-panel { background-color: rgb(var(--surface) / .94); }
+/* заголовок категории: пиксельная «лесенка» и линия до края */
+h2.sec { display: flex; align-items: center; gap: .75rem; }
+h2.sec::before {
+  content: ""; flex: none; width: 4px; height: 4px; margin-right: 8px;
+  background: rgb(var(--accent));
+  box-shadow: 0 4px rgb(var(--accent)), 4px 4px rgb(var(--lead)), 0 -4px rgb(var(--lead) / .35),
+    4px 0 rgb(var(--accent) / .35), 8px 4px rgb(var(--lead) / .35);
+}
+h2.sec::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgb(var(--line-strong)), transparent); }
+.bg-panel { background-color: rgb(var(--surface)); }
+/* место под переключатель вкладок, чтобы он не закрывал конец списка */
+#root > div { padding-bottom: 5rem; }
 .tile {
   display: block; width: 100%; text-align: left; padding: 1rem;
   border: 1px solid rgb(var(--line));

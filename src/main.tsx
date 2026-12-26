@@ -13,7 +13,7 @@ function Root() {
   return (
     <>
       <View />
-      <nav className="fixed bottom-3 left-1/2 z-40 flex -translate-x-1/2 border border-line bg-app">
+      <nav className="fixed bottom-[calc(0.75rem+var(--vis-bottom,0px))] left-1/2 z-20 flex -translate-x-1/2 border border-line bg-app">
         {TABS.map(([label], i) => (
           <button key={label} type="button" onClick={() => setTab(i)} aria-current={i === tab}
             className={`px-4 py-2 text-sm font-semibold ${i === tab ? 'bg-accent text-accent-ink' : 'text-muted'}`}>

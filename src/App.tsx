@@ -794,7 +794,7 @@ export default function App() {
                   { title: 'Модераторы', list: visible.filter((m) => m.position < 4) },
                 ].filter((g) => g.list.length).map((g) => (
                   <div key={g.title} className="mb-6">
-                    <h2 className="mb-2.5 text-base font-bold">{g.title}</h2>
+                    <h2 className="sec mb-2.5 text-base font-bold">{g.title}</h2>
                     <div className="grid gap-3 sm:grid-cols-2">
                       {g.list.map((m, i) => (
                         <RosterRow

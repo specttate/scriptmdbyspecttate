@@ -45,7 +45,7 @@ export default function BiApp() {
       {!mods && !error && <p>Загрузка…</p>}
       {mods && [true, false].map((senior) => (
         <section key={String(senior)} className="mb-6">
-          <h2 className="mb-2 font-semibold">{senior ? 'Старшие модераторы' : 'Модераторы'}</h2>
+          <h2 className="sec mb-2 font-semibold">{senior ? 'Старшие модераторы' : 'Модераторы'}</h2>
           {mods.filter((m) => m.senior === senior).map((m) => (
             <article key={m.nickName} className="mb-2 rounded-xl border border-line p-3">
               <p className="font-semibold">{m.nickName}</p>
