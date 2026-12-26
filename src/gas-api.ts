@@ -102,6 +102,20 @@ export const gasApi = {
     return request<string>('assign', data);
   },
 
+  update(data: {
+    originalNick: string;
+    nickName: string;
+    vk: string;
+    forum: string;
+    tg: string;
+    discord: string;
+    discordId: string;
+    timezone: string;
+    age: string;
+  }) {
+    return request<string>('update', data);
+  },
+
   changePosition(nickName: string, direction: number) {
     return request<string>('change-position', { nickName, direction });
   },

@@ -115,6 +115,75 @@ function AssignModal({
   );
 }
 
+/* ───────────────────────── Редактирование ───────────────────────── */
+
+function EditModal({
+  mod, existing, onClose, onDone, notify,
+}: {
+  mod: Moderator;
+  existing: Moderator[];
+  onClose: () => void;
+  onDone: (nick: string) => Promise<void>;
+  notify: (t: Omit<Toast, 'id'>) => void;
+}) {
+  // Пустые ссылки таблица хранит как подписи «VK» и «Forum».
+  const [f, setF] = useState({
+    nickName: mod.nick_name, discord: mod.discord, discordId: mod.discord_id,
+    vk: mod.vk === 'VK' ? '' : mod.vk, forum: mod.forum === 'Forum' ? '' : mod.forum,
+    tg: mod.tg, timezone: mod.timezone, age: mod.age,
+  });
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (v: string) => setF((p) => ({ ...p, [k]: v }));
+
+  const nick = f.nickName.trim();
+  const taken = existing.some((m) => m.id !== mod.id && m.nick_name.toLowerCase() === nick.toLowerCase());
+  const nickError = taken ? 'Модератор с таким ником уже есть в команде' : null;
+  const id = f.discordId.trim();
+  // Старое некорректное значение не мешает править другие поля.
+  const idError = id && id !== mod.discord_id && !/^\d{15,22}$/.test(id) ? 'Discord ID — это 17–19 цифр' : null;
+  const ageError = f.age.trim() && !/^\d{1,2}$/.test(f.age.trim()) ? 'Укажите возраст числом' : null;
+  const canSubmit = !!nick && !nickError && !idError && !ageError && !busy;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canSubmit) return;
+    setBusy(true);
+    try {
+      await gasApi.update({ ...f, nickName: nick, originalNick: mod.nick_name });
+    } catch (err) {
+      notify({ type: 'error', title: 'Не удалось сохранить', message: (err as Error).message });
+      setBusy(false);
+      return;
+    }
+    notify({ type: 'success', title: 'Данные сохранены', message: nick });
+    await onDone(nick);
+    onClose();
+  }
+
+  return (
+    <Modal title="Редактирование" subtitle={mod.nick_name} onClose={onClose} width="max-w-xl">
+      <form onSubmit={submit}>
+        <div className="grid gap-4 px-5 py-5 sm:grid-cols-2 sm:px-6">
+          <Field label="Ник" required autoFocus value={f.nickName} onChange={set('nickName')} error={nickError} />
+          <Field label="Discord" value={f.discord} onChange={set('discord')} />
+          <Field label="Discord ID" mono inputMode="numeric" value={f.discordId} onChange={set('discordId')} error={idError} />
+          <Field label="Telegram" value={f.tg} onChange={set('tg')} />
+          <Field label="ВК" value={f.vk} onChange={set('vk')} />
+          <Field label="Форум" value={f.forum} onChange={set('forum')} />
+          <Field label="Часовой пояс" value={f.timezone} onChange={set('timezone')} />
+          <Field label="Возраст" inputMode="numeric" value={f.age} onChange={set('age')} error={ageError} />
+        </div>
+        <footer className="flex items-center justify-end gap-2 border-t border-line bg-app/40 px-5 py-4 sm:px-6">
+          <Button variant="ghost" onClick={onClose}>Отмена</Button>
+          <Button type="submit" variant="primary" disabled={!canSubmit}>
+            <Check size={16} />{busy ? 'Сохраняем…' : 'Сохранить'}
+          </Button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}
+
 /* ───────────────────────── Снятие ───────────────────────── */
 
 const REASON_PRESETS = ['Неактивность', 'По собственному желанию', 'Нарушение правил', 'Недостаточная результативность'];
@@ -262,10 +331,11 @@ function Ladder({ current, target }: { current: number; target: number | null })
   );
 }
 
-function Profile({ mod, onClose, onChange, onDismiss, notify }: {
+function Profile({ mod, onClose, onChange, onEdit, onDismiss, notify }: {
   mod: Moderator;
   onClose: () => void;
   onChange: (mod: Moderator, dir: 1 | -1) => Promise<boolean>;
+  onEdit: () => void;
   onDismiss: () => void;
   notify: (t: Omit<Toast, 'id'>) => void;
 }) {
@@ -366,7 +436,8 @@ function Profile({ mod, onClose, onChange, onDismiss, notify }: {
         </section>
       </div>
 
-      <div className="shrink-0 border-t border-line p-4">
+      <div className="shrink-0 space-y-2 border-t border-line p-4">
+        <Button onClick={onEdit} className="w-full">Редактировать данные</Button>
         <Button variant="danger" onClick={onDismiss} className="w-full">
           <UserMinus size={16} />Снять с должности
         </Button>
@@ -435,6 +506,7 @@ export default function App() {
 
   const [assignOpen, setAssignOpen] = useState(false);
   const [dismissOpen, setDismissOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
   const toastId = useRef(0);
@@ -537,15 +609,15 @@ export default function App() {
     function onKey(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement).tagName;
       const typing = tag === 'INPUT' || tag === 'TEXTAREA';
-      if (e.key === '/' && !typing && !assignOpen && !dismissOpen) {
+      if (e.key === '/' && !typing && !assignOpen && !dismissOpen && !editOpen) {
         e.preventDefault();
         searchRef.current?.focus();
       }
-      if (e.key === 'Escape' && !assignOpen && !dismissOpen && !typing) setSelectedNick(null);
+      if (e.key === 'Escape' && !assignOpen && !dismissOpen && !editOpen && !typing) setSelectedNick(null);
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [assignOpen, dismissOpen]);
+  }, [assignOpen, dismissOpen, editOpen]);
 
   const counts = useMemo(() => {
     const c = new Map<number, number>();
@@ -733,6 +805,7 @@ export default function App() {
                   mod={selected}
                   onClose={() => setSelectedNick(null)}
                   onChange={changePosition}
+                  onEdit={() => setEditOpen(true)}
                   onDismiss={() => setDismissOpen(true)}
                   notify={notify}
                 />
@@ -756,6 +829,15 @@ export default function App() {
           onClose={() => setAssignOpen(false)}
           notify={notify}
           onDone={async (nick) => { snapshotRows(nick); await load(); setSelectedNick(nick); }}
+        />
+      )}
+      {editOpen && selected && mods && (
+        <EditModal
+          mod={selected}
+          existing={mods}
+          onClose={() => setEditOpen(false)}
+          notify={notify}
+          onDone={async (nick) => { await load(); setSelectedNick(nick); }}
         />
       )}
       {dismissOpen && selected && (
