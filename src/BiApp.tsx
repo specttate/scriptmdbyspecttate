@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { gasApi } from './gas-api';
+import { Card, useNotice } from './notice';
 import { Button, Field, Modal } from './ui';
 
 type Mod = { nickName: string; senior: boolean; warnings: string; date: string; vk: string; forum: string; discordId: string; tg: string };
 const EMPTY = { nickName: '', discordId: '', tg: '', vk: '', forum: '' };
 const LABELS = { nickName: 'Ник', discordId: 'Discord ID', tg: 'Telegram', vk: 'ВК', forum: 'Форум' };
+const DONE: Record<string, string> = {
+  'bi-assign': 'Модератор назначен', 'bi-update': 'Данные сохранены',
+  'bi-position': 'Должность изменена', 'bi-dismiss': 'Модератор снят',
+};
 type Dialog = { kind: 'form'; mod?: Mod } | { kind: 'dismiss'; mod: Mod } | null;
 
 export default function BiApp() {
@@ -14,6 +19,7 @@ export default function BiApp() {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { done, ask, notices } = useNotice();
 
   const load = useCallback(async () => {
     try { setMods(await gasApi.bi<Mod[]>('bi-list')); setError(''); }
@@ -23,7 +29,7 @@ export default function BiApp() {
 
   async function run(action: string, data: object) {
     setBusy(true); setError('');
-    try { await gasApi.bi(action, data); setDialog(null); await load(); }
+    try { await gasApi.bi(action, data); setDialog(null); done(DONE[action]); await load(); }
     catch (e) { setError((e as Error).message); }
     setBusy(false);
   }
@@ -47,20 +53,19 @@ export default function BiApp() {
         <section key={String(senior)} className="mb-6">
           <h2 className="sec mb-2 font-semibold">{senior ? 'Старшие модераторы' : 'Модераторы'}</h2>
           {mods.filter((m) => m.senior === senior).map((m) => (
-            <article key={m.nickName} className="mb-2 rounded-xl border border-line p-3">
+            <Card key={m.nickName} className="mb-2 rounded-xl border border-line p-3">
               <p className="font-semibold">{m.nickName}</p>
               <p className="mb-2 text-sm opacity-70">
                 Выговоры: {m.warnings || '—'} · с {m.date ? m.date.split('-').reverse().join('.') : '—'}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button variant={senior ? 'down' : 'up'} disabled={busy} onClick={() => {
-                  if (window.confirm(`${senior ? 'Понизить' : 'Повысить'} ${m.nickName}?`))
-                    void run('bi-position', { nickName: m.nickName, direction: senior ? 'down' : 'up' });
+                  ask(`${senior ? 'Понизить' : 'Повысить'} ${m.nickName}?`, () => void run('bi-position', { nickName: m.nickName, direction: senior ? 'down' : 'up' }));
                 }}>{senior ? 'Понизить' : 'Повысить'}</Button>
                 <Button onClick={() => openForm(m)}>Редактировать</Button>
                 <Button variant="danger" onClick={() => { setReason(''); setError(''); setDialog({ kind: 'dismiss', mod: m }); }}>Снять</Button>
               </div>
-            </article>
+            </Card>
           ))}
         </section>
       ))}
@@ -90,6 +95,7 @@ export default function BiApp() {
           {alert}
         </Modal>
       )}
+      {notices}
     </main>
   );
 }

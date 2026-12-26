@@ -7,6 +7,7 @@ import { gasApi, GasBridgeError } from './gas-api';
 import {
   MAX_PROMOTE, RANKS, todayIso, ageFrom, avatarHue, copyText, formatDate, parseDate, plural, rankOf, tenure, type Moderator,
 } from './lib';
+import { useExit } from './motion';
 import {
   rankColor, Avatar, Button, FOCUS, Field, INPUT, Modal, Pips, RankTag, Toasts, type Toast,
 } from './ui';
@@ -389,8 +390,11 @@ function Profile({ mod, onClose, onChange, onEdit, onDismiss, notify }: {
     ['Форум', mod.forum],
   ].filter(([, v]) => !!v) as [string, string, boolean?][];
 
+  const exit = useRef<HTMLDivElement>(null);
+  useExit(exit, 'translateY(100%)', true);
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={exit} className="flex min-h-0 flex-1 flex-col">
       <div
         className="flex shrink-0 items-start gap-4 border-b border-t-4 border-b-line p-5"
         style={{ borderTopColor: `hsl(${avatarHue(mod.nick_name)} 45% 55%)` }}

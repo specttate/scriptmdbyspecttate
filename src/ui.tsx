@@ -1,5 +1,6 @@
 import { useEffect, useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { useExitRef } from './motion';
 import { RANKS, avatarHue, rankOf } from './lib';
 
 export const FOCUS =
@@ -166,9 +167,10 @@ export function Modal({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+  const root = useExitRef<HTMLDivElement>();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center pb-[var(--vis-bottom,0px)] sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={root} className="fixed inset-0 z-50 flex items-end justify-center pb-[var(--vis-bottom,0px)] sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 animate-fade bg-black/70" onClick={onClose} />
       <div
         className={`relative flex max-h-[calc(92dvh-var(--vis-bottom,0px))] w-full ${width} animate-sheet flex-col overflow-hidden rounded-t-2xl border border-line bg-panel shadow-2xl sm:rounded-2xl`}
@@ -207,11 +209,12 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
     return () => clearTimeout(t);
   }, [toast, onDismiss]);
 
+  const box = useExitRef<HTMLDivElement>('translateX(24px)');
   const Icon = toast.type === 'success' ? CheckCircle2 : toast.type === 'error' ? XCircle : Info;
   const tone = toast.type === 'success' ? 'text-ok' : toast.type === 'error' ? 'text-danger' : 'text-accent';
 
   return (
-    <div className="pointer-events-auto flex w-full max-w-sm animate-toast items-start gap-3 rounded-xl border border-line-strong bg-raised px-4 py-3 shadow-xl">
+    <div ref={box} className="pointer-events-auto flex w-full max-w-sm animate-toast items-start gap-3 rounded-xl border border-line-strong bg-raised px-4 py-3 shadow-xl">
       <Icon size={19} className={`mt-0.5 shrink-0 ${tone}`} />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{toast.title}</p>

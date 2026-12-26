@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { gasApi } from './gas-api';
+import { Card, useNotice } from './notice';
 import { Button, Field, Modal } from './ui';
 
 type Item = {
@@ -13,6 +14,7 @@ export default function Applications() {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { done, ask, notices } = useNotice();
 
   const load = useCallback(async () => {
     try { setItems(await gasApi.bi<Item[]>('app-list')); setError(''); }
@@ -25,6 +27,7 @@ export default function Applications() {
     try {
       await gasApi.bi('app-decide', { row: a.row, time: a.time, discordId: a.discordId, verdict, reason });
       setRejecting(null);
+      done(verdict === 'approve' ? 'Заявка одобрена' : verdict === 'review' ? 'Взята на рассмотрение' : 'В заявке отказано', a.nick);
       await load();
     } catch (e) { setError((e as Error).message); }
     setBusy(false);
@@ -47,7 +50,7 @@ export default function Applications() {
       {!items && !error && <p>Загрузка…</p>}
       {items?.length === 0 && <p>Новых заявок нет.</p>}
       {items?.map((a) => (
-        <article key={a.row} className={`mb-3 border bg-panel p-3 ${a.status === 'review' ? 'border-[#ff9900]' : 'border-line'}`}>
+        <Card key={a.row} className={`mb-3 border bg-panel p-3 ${a.status === 'review' ? 'border-[#ff9900]' : 'border-line'}`}>
           <p className={`text-xs font-bold ${a.status === 'review' ? 'text-[#ff9900]' : 'text-accent'}`}>
             {a.status === 'review' ? 'НА РАССМОТРЕНИИ' : 'НОВАЯ'} · {a.time}
           </p>
@@ -61,12 +64,12 @@ export default function Applications() {
           </details>
           <div className="flex flex-wrap gap-2">
             <Button variant="up" disabled={busy} onClick={() => {
-              if (window.confirm(`Одобрить заявку ${a.nick}?`)) void decide(a, 'approve');
+              ask(`Одобрить заявку ${a.nick}?`, () => void decide(a, 'approve'));
             }}>Одобрить</Button>
             {a.status === 'new' && <Button variant="down" disabled={busy} onClick={() => void decide(a, 'review')}>На рассмотрение</Button>}
             <Button variant="danger" disabled={busy} onClick={() => { setReason(''); setError(''); setRejecting(a); }}>Отказать</Button>
           </div>
-        </article>
+        </Card>
       ))}
       {rejecting && (
         <Modal title="Отказ" subtitle={rejecting.nick} onClose={() => setRejecting(null)}>
@@ -77,6 +80,7 @@ export default function Applications() {
           {alert}
         </Modal>
       )}
+      {notices}
     </main>
   );
 }
