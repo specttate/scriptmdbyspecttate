@@ -8,6 +8,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  deployments: write # нужно для удаления старых развертываний
 
 concurrency:
   group: "pages"
@@ -37,7 +38,12 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: './dist'
+      - name: Delete old deployments
+        uses: strumwolf/delete-deployment-environment@v2.2.3
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          environment: github-pages
+          onlyRemoveDeployments: true
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-        
