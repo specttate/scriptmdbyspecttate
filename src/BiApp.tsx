@@ -53,12 +53,12 @@ export default function BiApp() {
                 Выговоры: {m.warnings || '—'} · с {m.date ? m.date.split('-').reverse().join('.') : '—'}
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button variant={senior ? 'down' : 'up'} disabled={busy} onClick={() => {
+                <Button disabled={busy} onClick={() => {
                   if (window.confirm(`${senior ? 'Понизить' : 'Повысить'} ${m.nickName}?`))
                     void run('bi-position', { nickName: m.nickName, direction: senior ? 'down' : 'up' });
                 }}>{senior ? 'Понизить' : 'Повысить'}</Button>
                 <Button onClick={() => openForm(m)}>Редактировать</Button>
-                <Button variant="danger" onClick={() => { setReason(''); setError(''); setDialog({ kind: 'dismiss', mod: m }); }}>Снять</Button>
+                <Button onClick={() => { setReason(''); setError(''); setDialog({ kind: 'dismiss', mod: m }); }}>Снять</Button>
               </div>
             </article>
           ))}

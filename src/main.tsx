@@ -10,7 +10,7 @@ function Root() {
     <>
       {bi ? <BiApp /> : <App />}
       <button type="button" onClick={() => setBi(!bi)}
-        className="fixed bottom-3 left-1/2 z-40 -translate-x-1/2 rounded-full border border-accent bg-app text-accent px-4 py-2 text-sm font-semibold shadow-lg">
+        className="fixed bottom-3 left-1/2 z-40 -translate-x-1/2 rounded-full border border-line bg-app px-4 py-2 text-sm font-semibold shadow-lg">
         {bi ? '← Модерация Discord' : 'Модерация БИ →'}
       </button>
     </>
