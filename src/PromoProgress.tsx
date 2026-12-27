@@ -1,6 +1,6 @@
 import { parseDate, type Moderator } from './lib';
 
-// Сроки по текущей должности: fast — при активе, slow — если долго. Для Ст. Модератора только минимум.
+// Сроки по текущей должности: fast — при высоком активе, slow — при обычном. Для Ст. Модератора только минимум.
 const TERMS: Record<number, { fast: number; slow?: number }> = {
   1: { fast: 5, slow: 7 },
   2: { fast: 10, slow: 15 },
@@ -26,7 +26,7 @@ export function PromoProgress({ mod, compact = false }: { mod: Moderator; compac
   const state = slow === undefined
     ? { color: left > 0 ? 'text-muted' : 'text-lead', text: left > 0 ? `до мин. срока ${left} дн.` : 'мин. срок пройден' }
     : days >= slow ? { color: 'text-ok', text: 'пора повышать' }
-    : left <= 0 ? { color: 'text-accent', text: `можно при активе · иначе ${slow - days} дн.` }
+    : left <= 0 ? { color: 'text-accent', text: `можно при высоком активе · иначе ${slow - days} дн.` }
     : { color: 'text-muted', text: `до повышения ${left} / ${slow - days} дн.` };
 
   return (
@@ -46,7 +46,7 @@ export function PromoProgress({ mod, compact = false }: { mod: Moderator; compac
       </span>
       <span className={`mt-1.5 block text-xs ${state.color}`}>{state.text}</span>
       {!compact && slow !== undefined && (
-        <span className="mt-1 block text-xs text-soft">{fast} дн. при активе · {slow} дн. если долго</span>
+        <span className="mt-1 block text-xs text-soft">{fast} дн. при высоком активе · {slow} дн. при обычном активе</span>
       )}
     </span>
   );
