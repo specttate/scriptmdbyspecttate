@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { gasApi } from './gas-api';
 import { Card, useNotice } from './notice';
-import { Button, Field, Modal } from './ui';
+import { ReasonDialog } from './ReasonDialog';
+import { Button } from './ui';
 
 type Item = {
   row: number; status: 'new' | 'review'; time: string; name: string; discordId: string; nick: string;
@@ -11,7 +12,6 @@ type Item = {
 export default function Applications() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [rejecting, setRejecting] = useState<Item | null>(null);
-  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { done, ask, notices } = useNotice();
@@ -22,7 +22,7 @@ export default function Applications() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  async function decide(a: Item, verdict: 'approve' | 'review' | 'reject') {
+  async function decide(a: Item, verdict: 'approve' | 'review' | 'reject', reason = '') {
     setBusy(true); setError('');
     try {
       await gasApi.bi('app-decide', { row: a.row, time: a.time, discordId: a.discordId, verdict, reason });
@@ -67,18 +67,17 @@ export default function Applications() {
               ask(`Одобрить заявку ${a.nick}?`, () => void decide(a, 'approve'));
             }}>Одобрить</Button>
             {a.status === 'new' && <Button variant="down" disabled={busy} onClick={() => void decide(a, 'review')}>На рассмотрение</Button>}
-            <Button variant="danger" disabled={busy} onClick={() => { setReason(''); setError(''); setRejecting(a); }}>Отказать</Button>
+            <Button variant="danger" disabled={busy} onClick={() => { setError(''); setRejecting(a); }}>Отказать</Button>
           </div>
         </Card>
       ))}
       {rejecting && (
-        <Modal title="Отказ" subtitle={rejecting.nick} onClose={() => setRejecting(null)}>
-          <div className="grid gap-4 p-5">
-            <Field label="Причина" value={reason} onChange={setReason} />
-            <Button variant="danger" disabled={busy || !reason.trim()} onClick={() => void decide(rejecting, 'reject')}>Отказать</Button>
-          </div>
-          {alert}
-        </Modal>
+        <ReasonDialog title="Отказ по заявке" nick={rejecting.nick} action="Отказать" busy={busy} error={alert}
+          info={`Подана ${rejecting.time}`}
+          presets={['Возраст не подходит', 'Мало опыта', 'Неполная анкета', 'Нарушения в прошлом']}
+          note="Строка станет красной, причина запишется в таблицу, заявка уйдёт из списка."
+          onClose={() => setRejecting(null)}
+          onConfirm={(reason) => void decide(rejecting, 'reject', reason)} />
       )}
       {notices}
     </main>

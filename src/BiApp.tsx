@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { gasApi } from './gas-api';
 import { Card, useNotice } from './notice';
+import { ReasonDialog } from './ReasonDialog';
 import { Button, Field, Modal } from './ui';
 
 type Mod = { nickName: string; senior: boolean; warnings: string; date: string; vk: string; forum: string; discordId: string; tg: string };
@@ -10,13 +11,13 @@ const DONE: Record<string, string> = {
   'bi-assign': 'Модератор назначен', 'bi-update': 'Данные сохранены',
   'bi-position': 'Должность изменена', 'bi-dismiss': 'Модератор снят',
 };
+const HINTS = { nickName: 'Nick_Name', discordId: '17–19 цифр', tg: '@username', vk: 'https://vk.com/…', forum: 'https://forum…' };
 type Dialog = { kind: 'form'; mod?: Mod } | { kind: 'dismiss'; mod: Mod } | null;
 
 export default function BiApp() {
   const [mods, setMods] = useState<Mod[] | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [f, setF] = useState(EMPTY);
-  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { done, ask, notices } = useNotice();
@@ -60,10 +61,10 @@ export default function BiApp() {
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button variant={senior ? 'down' : 'up'} disabled={busy} onClick={() => {
-                  ask(`${senior ? 'Понизить' : 'Повысить'} ${m.nickName}?`, () => void run('bi-position', { nickName: m.nickName, direction: senior ? 'down' : 'up' }));
+                  ask(`${senior ? 'Понизить' : 'Повысить'} ${m.nickName}: ${senior ? 'СМ → М' : 'М → СМ'}`, () => void run('bi-position', { nickName: m.nickName, direction: senior ? 'down' : 'up' }));
                 }}>{senior ? 'Понизить' : 'Повысить'}</Button>
                 <Button onClick={() => openForm(m)}>Редактировать</Button>
-                <Button variant="danger" onClick={() => { setReason(''); setError(''); setDialog({ kind: 'dismiss', mod: m }); }}>Снять</Button>
+                <Button variant="danger" onClick={() => { setError(''); setDialog({ kind: 'dismiss', mod: m }); }}>Снять</Button>
               </div>
             </Card>
           ))}
@@ -71,29 +72,32 @@ export default function BiApp() {
       ))}
 
       {dialog?.kind === 'form' && (
-        <Modal title={dialog.mod ? 'Редактирование' : 'Назначение в БИ'} onClose={() => setDialog(null)}>
-          <div className="grid gap-4 p-5">
+        <Modal title={dialog.mod ? 'Редактирование' : 'Назначение в БИ'}
+          subtitle={dialog.mod?.nickName ?? 'Новый модератор получит должность «М»'} onClose={() => setDialog(null)} width="max-w-xl">
+          <div className="grid gap-4 p-5 sm:grid-cols-2">
             {(Object.keys(LABELS) as (keyof typeof EMPTY)[]).map((k) => (
-              <Field key={k} label={LABELS[k]} value={f[k]} onChange={(v: string) => setF((p) => ({ ...p, [k]: v }))}
+              <Field key={k} label={LABELS[k]} value={f[k]} required={k === 'nickName'} placeholder={HINTS[k]}
+                onChange={(v: string) => setF((p) => ({ ...p, [k]: v }))}
                 error={k === 'discordId' && !idOk ? 'Discord ID — это 17–19 цифр' : null} />
             ))}
-            <Button variant="primary" disabled={busy || !f.nickName.trim() || !idOk}
-              onClick={() => void run(dialog.mod ? 'bi-update' : 'bi-assign', { ...f, originalNick: dialog.mod?.nickName })}>
-              {busy ? 'Сохраняем…' : 'Сохранить'}
-            </Button>
           </div>
           {alert}
+          <footer className="flex justify-end gap-2 border-t border-line p-4">
+            <Button variant="ghost" onClick={() => setDialog(null)}>Отмена</Button>
+            <Button variant="primary" disabled={busy || !f.nickName.trim() || !idOk}
+              onClick={() => void run(dialog.mod ? 'bi-update' : 'bi-assign', { ...f, originalNick: dialog.mod?.nickName })}>
+              {busy ? 'Сохраняем…' : dialog.mod ? 'Сохранить' : 'Назначить'}
+            </Button>
+          </footer>
         </Modal>
       )}
       {dialog?.kind === 'dismiss' && (
-        <Modal title="Снятие с должности" subtitle={dialog.mod.nickName} onClose={() => setDialog(null)}>
-          <div className="grid gap-4 p-5">
-            <Field label="Причина" value={reason} onChange={setReason} />
-            <Button variant="primary" disabled={busy || !reason.trim()}
-              onClick={() => void run('bi-dismiss', { nickName: dialog.mod.nickName, reason })}>Снять</Button>
-          </div>
-          {alert}
-        </Modal>
+        <ReasonDialog title="Снятие из БИ" nick={dialog.mod.nickName} action="Снять с должности" busy={busy} error={alert}
+          info={`${dialog.mod.senior ? 'Старший модератор' : 'Модератор'} · выговоры ${dialog.mod.warnings || '—'}`}
+          presets={['ПСЖ', 'Неактив', 'Нарушение правил', 'Неадекватное поведение', 'Потеря доверия']}
+          note="Запись уйдёт в реестр снятия с направлением «БИ», а строка на листе освободится."
+          onClose={() => setDialog(null)}
+          onConfirm={(reason) => void run('bi-dismiss', { nickName: dialog.mod.nickName, reason })} />
       )}
       {notices}
     </main>

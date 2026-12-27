@@ -12,7 +12,7 @@ export const RANKS: Rank[] = [
   { level: 1, label: 'Мл. Модератор' },
   { level: 2, label: 'Модератор' },
   { level: 3, label: 'Ст. Модератор' },
-  { level: 4, label: 'Куратор' },
+  { level: 4, label: 'Куратор Модерации' },
   { level: 5, label: 'Зам. Гл. Модератора' },
   { level: 6, label: 'Гл. Модератор' },
 ];
