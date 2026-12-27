@@ -8,6 +8,7 @@ import {
   MAX_PROMOTE, RANKS, todayIso, ageFrom, avatarHue, copyText, formatDate, parseDate, plural, rankOf, tenure, type Moderator,
 } from './lib';
 import { useExit } from './motion';
+import { PromoProgress } from './PromoProgress';
 import {
   rankColor, Avatar, Button, FOCUS, Field, INPUT, Modal, Pips, RankTag, Toasts, type Toast,
 } from './ui';
@@ -413,6 +414,7 @@ function Profile({ mod, onClose, onChange, onEdit, onDismiss, notify }: {
         <section>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-soft">Должность</h3>
           <Ladder current={mod.position} target={target} />
+          <PromoProgress mod={mod} />
 
           {pending ? (
             <div className="mt-3 animate-rise rounded-lg border border-accent/30 bg-accent/[0.07] p-3.5">
@@ -505,6 +507,7 @@ function RosterRow({ mod, active, onSelect, delay, rowRef }: {
         <span>В команде {tenure(mod.created_at)}</span>
         <Pips level={mod.position} />
       </span>
+      <PromoProgress mod={mod} compact />
     </button>
   );
 }
