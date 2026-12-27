@@ -45,7 +45,10 @@ export function formatDate(value: string): string {
 export function tenure(value: string): string {
   const d = parseDate(value);
   if (!d) return '—';
-  const days = Math.max(0, Math.floor((Date.now() - d.getTime()) / 86_400_000));
+  // Календарные дни, как в таблице: дата приходит полночью по UTC, «сегодня» берём у зрителя.
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.max(0, Math.floor((today - d.getTime()) / 86_400_000));
   if (days < 1) return 'меньше суток';
   if (days < 60) return `${days} ${plural(days, ['день', 'дня', 'дней'])}`;
   const months = Math.floor(days / 30.44);
