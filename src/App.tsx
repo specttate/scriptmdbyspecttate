@@ -414,21 +414,6 @@ function Profile({ mod, onClose, onChange, onEdit, onDismiss, notify }: {
         <section>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-soft">Должность</h3>
           <Ladder current={mod.position} target={target} />
-          <PromoProgress mod={mod} />
-
-          {pending ? (
-            <div className="mt-3 animate-rise rounded-lg border border-accent/30 bg-accent/[0.07] p-3.5">
-              <p className="text-sm">
-                {pending === 1 ? 'Повысить' : 'Понизить'} <b>{mod.nick_name}</b> до «{rankOf(mod.position + pending).label}»?
-              </p>
-              <div className="mt-3 flex gap-2">
-                <Button variant="primary" onClick={run} disabled={busy} className="flex-1">
-                  {busy ? 'Применяем…' : 'Подтвердить'}
-                </Button>
-                <Button variant="ghost" onClick={() => setPending(null)} disabled={busy}>Отмена</Button>
-              </div>
-            </div>
-          ) : (
             <div className="mt-3 grid grid-cols-2 gap-2">
               <Button variant="up" onClick={() => setPending(1)} disabled={!canUp} title={canUp ? undefined : 'Выше этой должности повысить нельзя'}>
                 <ArrowUp size={15} />Повысить
@@ -437,7 +422,7 @@ function Profile({ mod, onClose, onChange, onEdit, onDismiss, notify }: {
                 <ArrowDown size={15} />Понизить
               </Button>
             </div>
-          )}
+          <PromoProgress mod={mod} />
         </section>
 
         <section>
@@ -470,10 +455,26 @@ function Profile({ mod, onClose, onChange, onEdit, onDismiss, notify }: {
       </div>
 
       <div className="shrink-0 space-y-2 border-t border-line p-4">
+        {pending ? (
+            <div className="animate-rise rounded-lg border border-accent/30 bg-accent/[0.07] p-3.5">
+              <p className="text-sm">
+                {pending === 1 ? 'Повысить' : 'Понизить'} <b>{mod.nick_name}</b> до «{rankOf(mod.position + pending).label}»?
+              </p>
+              <div className="mt-3 flex gap-2">
+                <Button variant="primary" onClick={run} disabled={busy} className="flex-1">
+                  {busy ? 'Применяем…' : 'Подтвердить'}
+                </Button>
+                <Button variant="ghost" onClick={() => setPending(null)} disabled={busy}>Отмена</Button>
+              </div>
+            </div>
+        ) : (
+          <>
         <Button onClick={onEdit} className="w-full">Редактировать данные</Button>
         <Button variant="danger" onClick={onDismiss} className="w-full">
           <UserMinus size={16} />Снять с должности
         </Button>
+          </>
+        )}
       </div>
     </div>
   );
